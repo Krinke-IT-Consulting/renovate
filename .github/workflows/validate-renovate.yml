@@ -21,10 +21,10 @@ permissions:
   contents: read
 
 env:
-  # Gepinnte Renovate-Version = die in Renovate CE gebündelte CLI (CE 15.11.0 -> 44.188.2).
+  # Gepinnte Renovate-Version = die in Renovate CE gebündelte CLI (CE 15.13.0 -> 44.262.1).
   # Bei jedem CE-Update von Hand nachziehen; Renovate schlägt sie nicht vor (packageRule in renovate.json).
   # renovate: datasource=npm depName=renovate
-  RENOVATE_VERSION: 44.188.2
+  RENOVATE_VERSION: 44.262.1
 
 jobs:
   validate:
@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 

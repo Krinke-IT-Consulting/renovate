@@ -54,7 +54,7 @@ auf. `:semanticPrefixFixDepsChoreOthers` ist per `ignorePresets` abgewählt.
 | GitHub Actions | `helpers:pinGitHubActionDigests` | Actions werden auf Commit-Digests gepinnt, die Version steht als Kommentar dahinter. Digest-Updates gehören zur Patch-Gruppe. |
 | Automerge-Art | `platformAutomerge: false`, `automergeType: "pr"` | Automerge macht Renovate selbst, nicht GitHub. Gemergt wird als PR, nicht als Branch. |
 | npm für Lockfiles | `constraints: { "npm": "^11" }` | Renovate aktualisiert `package-lock.json` mit npm 11, also mit derselben Hauptversion wie der Build-Check. Grund siehe Abschnitt 9. |
-| Dashboard | `dependencyDashboard: true` | Renovate legt je Repo ein Dependency-Dashboard-Issue an. |
+| Dashboard | `dependencyDashboard: { "enabled": true }` | Renovate legt je Repo ein Dependency-Dashboard-Issue an. |
 
 `ignoreTests` ist nicht gesetzt und bleibt damit auf Renovate-Standard `false`.
 
@@ -143,14 +143,15 @@ Quelle: `.github/workflows/validate-renovate.yml`.
 - Schritt 1 prüft die JSON-Dateien:
   `npx --yes --package "renovate@${RENOVATE_VERSION}" renovate-config-validator --strict --no-global default.json renovate.json templates/renovate.json`
 - Schritt 2 prüft `renovate-ce/config.js` mit gesetzter Variable `RENOVATE_CONFIG_FILE=renovate-ce/config.js`.
-- `RENOVATE_VERSION` steht im Workflow-`env` auf `44.188.2`. Das ist genau die CLI-Version, die
-  Renovate CE 15.11.0 bündelt (laut Release Notes von `mend/renovate-ce-ee`).
+- `RENOVATE_VERSION` steht im Workflow-`env` auf `44.262.1`. Das ist genau die CLI-Version, die
+  Renovate CE 15.13.0 bündelt (laut Release Notes von `mend/renovate-ce-ee`).
 - Renovate aktualisiert diese Version **nicht** selbst: Eine `packageRule` in `renovate.json`
   schaltet `renovate` (npm) für diesen Workflow ab. Grund: Am 16.11.2026 wollte Renovate den
   Validator auf 44.247.1 heben. Dieser verlangt im `--strict`-Modus die Schreibweise
   `"dependencyDashboard": { "enabled": true }`. Die laufende CE (44.164.1) und auch CE 15.11
   (44.188.2) lehnen genau diese Schreibweise aber ab („should be boolean“). Ein Validator, der der
-  CE vorausläuft, würde also Migrationen erzwingen, die den Betrieb brechen.
+  CE vorausläuft, würde also Migrationen erzwingen, die den Betrieb brechen. Mit CE 15.13.0
+  (44.262.1) ist die Objekt-Schreibweise gültig; `default.json` nutzt sie seit diesem Update.
 - **Pflege:** Bei jedem Update von `ghcr.io/mend/renovate-ce` in `renovate-ce/Dockerfile` die
   gebündelte CLI-Version aus den CE-Release-Notes ablesen und `RENOVATE_VERSION` im selben PR
   nachziehen.
@@ -162,12 +163,12 @@ Quelle: `.github/workflows/validate-renovate.yml`.
 Renovate 44 braucht **Node 24**. Mit einer älteren Node-Version schlägt der Lauf fehl.
 
 ```bash
-npx --yes --package renovate@44.155.2 renovate-config-validator --strict --no-global default.json renovate.json templates/renovate.json
-RENOVATE_CONFIG_FILE=renovate-ce/config.js npx --yes --package renovate@44.155.2 renovate-config-validator --strict
+npx --yes --package renovate@44.262.1 renovate-config-validator --strict --no-global default.json renovate.json templates/renovate.json
+RENOVATE_CONFIG_FILE=renovate-ce/config.js npx --yes --package renovate@44.262.1 renovate-config-validator --strict
 ```
 
-Die Version `44.155.2` steht im Workflow. Bei einem Versionswechsel beide Stellen gemeinsam
-anpassen; der Renovate-Manager übernimmt das im Workflow automatisch.
+Die Version entspricht `RENOVATE_VERSION` im Workflow. Bei einem Versionswechsel beide Stellen
+gemeinsam von Hand anpassen; Renovate schlägt die Version nicht vor (siehe oben).
 
 Negativtest (Task 4.2): Eine Kopie von `default.json` mit der unbekannten Option
 `gibtEsNichtOption` lässt den Validator mit Exit-Code 1 abbrechen; die Ausgabe nennt
