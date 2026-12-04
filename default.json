@@ -2,7 +2,9 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "ignorePresets": [":semanticPrefixFixDepsChoreOthers"],
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "timezone": "Europe/Berlin",
   "schedule": ["* * * * 0,6"],
   "labels": ["dependencies", "renovate"],

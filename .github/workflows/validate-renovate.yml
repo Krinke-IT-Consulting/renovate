@@ -21,10 +21,10 @@ permissions:
   contents: read
 
 env:
-  # Gepinnte Renovate-Version = die in Renovate CE gebündelte CLI (CE 15.11.0 -> 44.188.2).
+  # Gepinnte Renovate-Version = die in Renovate CE gebündelte CLI (CE 15.13.0 -> 44.262.1).
   # Bei jedem CE-Update von Hand nachziehen; Renovate schlägt sie nicht vor (packageRule in renovate.json).
   # renovate: datasource=npm depName=renovate
-  RENOVATE_VERSION: 44.188.2
+  RENOVATE_VERSION: 44.262.1
 
 jobs:
   validate:

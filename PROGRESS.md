@@ -1,6 +1,6 @@
 # Fortschritt
 
-Stand: 2026-11-17
+Stand: 2026-12-04
 
 ## Umgesetzt
 
@@ -25,6 +25,8 @@ Stand: 2026-11-17
 - Renovate CE 15.11.0 (CLI 44.188.2) und Postgres 17.12 deployt am 2026-11-16 (PR #35). Validator-Version im Workflow `validate-renovate.yml` an die CE-gebündelte CLI gekoppelt und von Renovate-Updates ausgenommen, weil Validator 44.247.1 die Preset-Schreibweise `dependencyDashboard: { enabled: true }` erzwingt, die CE 15.11 noch ablehnt — Doku: `feature-documentation/renovate-konfiguration.md`, Abschnitt 6
 - Offene Renovate-PRs in Fremd-Repos abgearbeitet (2026-11-17): `lector#7` gemergt (Python-3.15-Image; Ursache waren fehlende cp315-Wheels, Lockfile angehoben, nicht `libxml2-dev`); `app-remarkable-vaultsync#1` gemergt (Server-Tests im Build-Check über `server/scripts/ci-test-env.sh` gegen `compose.dev.yaml`, SeaweedFS-Volumes auf 64 MB begrenzt, sonst Runner-Platte voll); `app-breeze` hat eigene CI (`renovate-complete`, `render-check`), #3 und #5 gemergt und deployt, dazu #6: borgmatic-Build brach am entfernten apk-Release `postgresql16-client=16.15-r0`, jetzt `~16.16` mit Renovate-Regex-Manager (Repology)
 
+- Renovate CE 15.13.0 (CLI 44.262.1) mit PR #43: Validator `RENOVATE_VERSION` auf 44.262.1 nachgezogen, Preset `dependencyDashboard` auf die Objekt-Schreibweise `{ "enabled": true }` umgestellt (verlangt der Validator ab 44.247; die CE-CLI akzeptiert sie jetzt) — Doku: `feature-documentation/renovate-konfiguration.md`, Abschnitt 6
+
 ## In Arbeit
 
 - Kein offener Change
@@ -33,6 +35,5 @@ Stand: 2026-11-17
 
 - GitHub App für weitere Repos installieren (über das Dashboard-Onboarding oder von Hand), Build-Check-Aufruf in weitere Repos ausrollen
 - npm 12 (geparkt, 2026-10-23): Constraint `npm: "^11"` im Preset aufheben, sobald npm den Fehler npm/cli#9800 behebt (PR #9819) und eine Node-Version npm 12 mitliefert; dann Change für die `allowScripts`-Freigabeliste beim Onboarding — Auslöser und Befund: `feature-documentation/build-check.md` Abschnitt 11, `renovate-konfiguration.md` Abschnitt 9
-- Preset `dependencyDashboard` auf die Objekt-Schreibweise umstellen, sobald die CE-gebündelte CLI sie akzeptiert (zusammen mit dem Validator-Update)
 - `app-breeze#4` (Breeze 0.127 → 0.128): übernimmt der Breeze-Agent im Repo selbst (Checkliste im PR, Sicherung vorab). Dort ebenfalls offen: `redis-exporter` startet mit `sh -ec`-Wrapper, das Image hat keine Shell; Exporter läuft vermutlich ohne Redis-Passwort (Vorschlag `REDIS_PASSWORD_FILE`)
 - Graphify einrichten, sobald es Code gibt
