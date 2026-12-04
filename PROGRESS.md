@@ -35,5 +35,6 @@ Stand: 2026-12-04
 
 - GitHub App für weitere Repos installieren (über das Dashboard-Onboarding oder von Hand), Build-Check-Aufruf in weitere Repos ausrollen
 - npm 12 (geparkt, 2026-10-23): Constraint `npm: "^11"` im Preset aufheben, sobald npm den Fehler npm/cli#9800 behebt (PR #9819) und eine Node-Version npm 12 mitliefert; dann Change für die `allowScripts`-Freigabeliste beim Onboarding — Auslöser und Befund: `feature-documentation/build-check.md` Abschnitt 11, `renovate-konfiguration.md` Abschnitt 9
+- Renovate CE 16.0 (noch nicht erschienen, Stand 2026-12-04; CLI v45 seit 2026-11-26): beim Major-Update `RENOVATE_VERSION` im selben PR auf die gebündelte v45-CLI heben; prüfen, ob `ignorePaths` und `matchFileNames` in `renovate.json` (u. a. die Validator-Ausnahme) nach dem `minimatch`/`glob`-Upgrade noch greifen; lokale Validator-Befehle brauchen dann Node ≥ 24.22.3. `onboardingConfig` (neu mit `config:recommended`) betrifft uns nicht, Onboarding läuft über `templates/renovate.json`. Quelle: Release Notes Renovate 45.0.0
 - `app-breeze#4` (Breeze 0.127 → 0.128): übernimmt der Breeze-Agent im Repo selbst (Checkliste im PR, Sicherung vorab). Dort ebenfalls offen: `redis-exporter` startet mit `sh -ec`-Wrapper, das Image hat keine Shell; Exporter läuft vermutlich ohne Redis-Passwort (Vorschlag `REDIS_PASSWORD_FILE`)
 - Graphify einrichten, sobald es Code gibt
