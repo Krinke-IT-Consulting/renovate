@@ -17,7 +17,7 @@
   "dependencies": {
     "@fontsource/inter": "5.3.0",
     "@fontsource/montserrat": "5.3.0",
-    "@octokit/app": "16.1.4",
+    "@octokit/app": "16.1.5",
     "@tanstack/react-table": "8.21.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.0",
@@ -33,7 +33,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "22.20.7",
     "@types/pg": "8.23.1",
@@ -42,7 +42,7 @@
     "drizzle-kit": "0.31.11",
     "esbuild": "0.28.2",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.0",
     "msw": "3.0.8",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
