@@ -15,8 +15,8 @@
     "e2e:screens": "SCREENS=1 playwright test e2e/screens.spec.ts"
   },
   "dependencies": {
-    "@fontsource/inter": "5.3.0",
-    "@fontsource/montserrat": "5.3.0",
+    "@fontsource/inter": "5.3.1",
+    "@fontsource/montserrat": "5.3.1",
     "@octokit/app": "16.1.5",
     "@tanstack/react-table": "8.21.3",
     "class-variance-authority": "^0.7.1",
