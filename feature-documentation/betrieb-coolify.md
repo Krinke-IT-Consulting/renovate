@@ -151,8 +151,8 @@ Die Fakten in diesem Abschnitt stammen aus der Doku der gepinnten Version 15.7.0
 
 **Was `renovate-ce/config.js` setzt:** `onboarding: false`, `requireConfig: "required"`,
 `binarySource: "install"`, der `containerbaseDir` oben und optional eine Host-Regel für die Scaleway
-Container Registry (`rg.nl-ams.scw.cloud`). Die Regel greift nur, wenn `SCW_REGISTRY_SECRET_KEY` gesetzt
-ist. Das Passwort kommt aus der Umgebung, nie aus der Datei.
+Container Registry (`rg.nl-ams.scw.cloud`) sowie für die GitHub Container Registry (`ghcr.io`). Die Regeln greifen nur,
+wenn `SCW_REGISTRY_SECRET_KEY` bzw. `GHCR_READ_TOKEN` gesetzt ist. Das Passwort kommt aus der Umgebung, nie aus der Datei.
 
 Stand 2026-10-15:
 - Die Registry `rg.nl-ams.scw.cloud/krinke-dockersolutions` ist öffentlich, Renovate liest ihre Tags ohne
@@ -161,6 +161,10 @@ Stand 2026-10-15:
   sie leer ist.
 - Wird die Registry privat, wird der Key als reine Laufzeit-Variable ohne dieses Häkchen gesetzt.
   Secrets gehören nie in die Build-Variablen.
+- `GHCR_READ_TOKEN` (GitHub-Token nur mit `read:packages`, Quelle Keeper, Record `platform/ghcr-reader` in
+  kit-platform): als Laufzeit-Variable der Compose-Ressource in Coolify setzen, ohne Häkchen „beim Build
+  verfügbar“, dann `renovate-ce` redeployen (nach Freigabe). Compose reicht die Variable an `renovate-ce` durch.
+  Ohne Variable liest Renovate nur öffentliche GHCR-Images. Wert nur über Keeper, nie in Chat oder Commit.
 
 **Was der Stack an Umgebung setzt** (`deploy/docker-compose.yaml`, Dienst `renovate-ce`): `MEND_RNV_ACCEPT_TOS=y`,
 `MEND_RNV_PLATFORM=github`, `MEND_RNV_AUTODISCOVER_FILTER=Hiwamashi/*,Krinke-IT-Consulting/*`,
@@ -185,7 +189,7 @@ vor, führt aber kein Deploy ohne Freigabe aus (Spec `platform-deployment`, „K
    - **Keine Domains** in Coolify setzen. Alle Router stehen als Labels in `deploy/docker-compose.yaml`.
    - Variablen aus `.env.production` übertragen (Namen aus `.env.example`). `AUTHELIA_INTERNAL_URL` ist
      keine Coolify-Variable, sie steht fest in der Compose-Datei. Leere optionale Werte weglassen,
-     also `SCW_REGISTRY_SECRET_KEY`, wenn er leer ist.
+     also `SCW_REGISTRY_SECRET_KEY` und `GHCR_READ_TOKEN`, wenn sie leer sind.
    - `MEND_RNV_GITHUB_APP_KEY` ist ein PEM-Schlüssel und wird als mehrzeiliger Wert eingetragen.
    - Namen per `list_env_keys` abgleichen, nie Werte ausgeben.
 4. **Deploy nur nach ausdrücklicher Freigabe.**
@@ -267,7 +271,7 @@ ohne gültige Signatur wird abgewiesen.
 
 Die selbst erzeugten Werte stehen mit Name, Herkunft, Zweck, Ablage und Folgen eines Wechsels in
 `feature-documentation/secrets-register.md`. Dort steht auch das Muster zum Neuerzeugen. Die Werte von Menschen (Lizenzschlüssel, App-ID, PEM-Key, optional
-Scaleway-Schlüssel) stehen nicht im Register.
+Scaleway-Schlüssel, optional GHCR-Token) stehen nicht im Register.
 
 Die Besonderheiten, die im Register nur knapp stehen:
 

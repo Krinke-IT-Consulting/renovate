@@ -8,6 +8,7 @@ on:
       - renovate.json
       - templates/**
       - renovate-ce/**
+      - tests/engine-config/**
       - .github/workflows/validate-renovate.yml
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - renovate.json
       - templates/**
       - renovate-ce/**
+      - tests/engine-config/**
       - .github/workflows/validate-renovate.yml
 
 permissions:
@@ -53,3 +55,6 @@ jobs:
         run: >-
           npx --yes --package "renovate@${RENOVATE_VERSION}"
           renovate-config-validator --strict
+
+      - name: Test host rules of the global CE config
+        run: node --test tests/engine-config/*.test.js
