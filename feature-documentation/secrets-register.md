@@ -10,8 +10,14 @@ Neuerzeugen (Muster, Wert erscheint nicht auf dem Bildschirm):
     printf 'NAME=%s\n' "$(openssl rand -hex 32)"   # nur in die passende Datei umleiten, nie ausgeben
 
 Von Menschen gelieferte Werte (`MEND_RNV_LICENSE_KEY`, `MEND_RNV_GITHUB_APP_ID`,
-`MEND_RNV_GITHUB_APP_KEY`, optional `SCW_REGISTRY_SECRET_KEY`) gehören nicht hierher; ihre Herkunft
+`MEND_RNV_GITHUB_APP_KEY`, optional `SCW_REGISTRY_SECRET_KEY` und `GHCR_READ_TOKEN`) gehören nicht hierher; ihre Herkunft
 steht in `.env.example`.
+
+Eintrag für den optionalen Lese-Token der GitHub Container Registry (nur Name, kein Wert):
+
+| Name | Herkunft | Zweck | Ablage im Betrieb | Neuerzeugung und Folgen |
+|---|---|---|---|---|
+| `GHCR_READ_TOKEN` | Mensch (Keeper, Record `platform/ghcr-reader` in kit-platform) | Lesen privater Images unter `ghcr.io/krinke-it-consulting` für Digest-Updates; GitHub-Token nur mit `read:packages` | Coolify-Variable (nur Laufzeit), Dienst `renovate-ce`; `.env.production` | In GitHub neuen Token mit `read:packages` ausstellen, in Keeper ablegen, in `.env.production` und Coolify ersetzen, `renovate-ce` neu starten. Ohne Token liest Renovate nur öffentliche GHCR-Images. |
 
 | Name | Herkunft | Zweck | Ablage im Betrieb | Neuerzeugung und Folgen |
 |---|---|---|---|---|

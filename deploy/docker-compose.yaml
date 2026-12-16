@@ -71,6 +71,7 @@ services:
       PGUSER: renovate_ce
       PGPASSWORD: ${RENOVATE_CE_DB_PASSWORD}
       SCW_REGISTRY_SECRET_KEY: ${SCW_REGISTRY_SECRET_KEY:-}
+      GHCR_READ_TOKEN: ${GHCR_READ_TOKEN:-}
     volumes:
       - renovate-cache:/tmp/renovate
     networks:

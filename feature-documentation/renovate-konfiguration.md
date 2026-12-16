@@ -85,7 +85,7 @@ laut `design.md`).
 | `onboarding` | `false` | Onboarding-PRs übernimmt das Dashboard, nicht Renovate. |
 | `requireConfig` | `"required"` | Repos ohne eigene Renovate-Konfigurationsdatei werden übersprungen. |
 | `binarySource` | `"install"` | Werkzeuge (Node, pnpm, Bun, Python, Go, CocoaPods) werden bei Bedarf installiert. |
-| `hostRules` | bedingt | Nur wenn die Umgebungsvariable `SCW_REGISTRY_SECRET_KEY` gesetzt ist, ein Eintrag für `rg.nl-ams.scw.cloud` (`hostType: "docker"`, Benutzer `nologin`, Passwort aus der Umgebungsvariable). Ohne Variable ist die Liste leer. |
+| `hostRules` | bedingt | Zwei unabhängige Einträge, jeweils nur bei gesetzter Umgebungsvariable: `SCW_REGISTRY_SECRET_KEY` erzeugt eine Regel für `rg.nl-ams.scw.cloud` (`hostType: "docker"`, Benutzer `nologin`), `GHCR_READ_TOKEN` eine für `ghcr.io` (`hostType: "docker"`, Benutzer `x-access-token`). Das Passwort kommt jeweils aus der Variable. Ohne Variablen ist die Liste leer, mit beiden stehen beide Regeln in der Liste (Scaleway zuerst). |
 
 Die Region `nl-ams` ist fest eingetragen. Der Namespace `rg.nl-ams.scw.cloud/krinke-dockersolutions` ist öffentlich; Renovate liest ihn ohne Zugangsdaten. Die Regel greift erst für private Namespaces. Eine zweite Region bräuchte eine weitere Regel.
 
@@ -96,8 +96,10 @@ in der Datei.
 Die Betriebsparameter (Lizenz, App, Datenbank, Webhook, `MEND_RNV_AUTODISCOVER_FILTER`) kommen als
 `MEND_RNV_*`-Umgebungsvariablen. Sie sind hier nicht definiert und gehören zum Compose-Stack-Change.
 
-Der Name `SCW_REGISTRY_SECRET_KEY` steht in `.env.example` mit leerem Wert und Herkunftskommentar
-(Mensch, Scaleway-IAM-API-Key mit Registry-Lesezugriff, optional). Der Wert gehört in keine
+**GitHub Container Registry:** Private Images unter `ghcr.io/krinke-it-consulting` (z. B. `kit-portal`) liest Renovate für Digest-Updates nur mit Zugangsdaten. Die Regel greift, wenn `GHCR_READ_TOKEN` gesetzt ist. Der Token ist ein GitHub-Token nur mit `read:packages` (Quelle: Keeper, Record `platform/ghcr-reader` in kit-platform). GHCR wertet bei der Anmeldung nur das Passwort aus; der Benutzername `x-access-token` ist ein Platzhalter. Tests: `tests/engine-config/host-rules.test.js` (`node --test tests/engine-config/*.test.js`, läuft im Workflow `validate-renovate.yml`).
+
+Die Namen `SCW_REGISTRY_SECRET_KEY` und `GHCR_READ_TOKEN` stehen in `.env.example` mit leerem Wert und Herkunftskommentar
+(Mensch; Scaleway-IAM-API-Key mit Registry-Lesezugriff bzw. GitHub-Token mit `read:packages`, jeweils optional). Die Werte gehören in keine
 versionierte Datei.
 
 ## 5. Repo-eigene `renovate.json` und Vorlage für Onboarding
