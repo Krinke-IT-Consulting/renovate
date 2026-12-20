@@ -112,16 +112,16 @@ Zu beachten:
 
 - `testDir: ./e2e`, `globalSetup: ./e2e/global-setup.ts`, `workers: 1`, `fullyParallel: false`, Reporter `list`.
 - Sprache `de-DE`, Zeitzone `Europe/Berlin`, `trace: retain-on-failure`.
-- Eine Sitzung über einen Cookie (`authelia_session`), den die Fake-Authelia akzeptiert.
+- Eine Sitzung über einen Cookie (`authentik_proxy_e2e`), den der Fake-Outpost akzeptiert.
 - Zwei Projekte:
   - `desktop`: Desktop Chrome, 1440 × 900.
   - `mobil`: Desktop Chrome mit 375 × 812, `isMobile` und `hasTouch`.
 - Zwei Webserver:
-  1. **Fake-Authelia** (`dashboard/e2e/fake-authelia.mjs`) auf `127.0.0.1` und dem Port aus `E2E_AUTH_PORT` (Standard
-     `9191`). Die Antwort `/api/authz/forward-auth` ist 200 mit `Remote-User: fixture`, sobald ein Cookie mitkommt.
-     `/api/health` ist die Bereitschaftsprüfung.
+  1. **Fake-Outpost** (`dashboard/e2e/fake-outpost.mjs`, Port-Variable `FAKE_OUTPOST_PORT`) auf `127.0.0.1` und dem Port aus `E2E_AUTH_PORT` (Standard
+     `9191`). Die Antwort `/outpost.goauthentik.io/auth/nginx` ist 200 mit `X-authentik-username: fixture`, sobald ein Cookie und
+     `X-Original-URL` mitkommen, sonst 401. `/outpost.goauthentik.io/ping` ist die Bereitschaftsprüfung.
   2. **Next-Dev-Server** `npx next dev -p <E2E_PORT> -H 127.0.0.1` (Standard `E2E_PORT` = `3100`). Er bekommt
-     `DATABASE_URL` aus `e2eDatabaseUrl()`, `AUTHELIA_INTERNAL_URL` auf die Fake-Authelia und leere Werte für
+     `DATABASE_URL` aus `e2eDatabaseUrl()`, `AUTHENTIK_OUTPOST_INTERNAL_URL` auf den Fake-Outpost und leere Werte für
      `RENOVATE_CE_API_URL`, `MEND_RNV_API_SERVER_SECRET`, `MEND_RNV_GITHUB_APP_ID`, `MEND_RNV_GITHUB_APP_KEY`.
      Damit startet der Abgleich nicht (`dashboard/src/instrumentation.ts` startet ihn nur bei vollständiger
      Konfiguration). Der Timeout ist 120 Sekunden.
@@ -175,7 +175,7 @@ Die Tests verwenden die Fixture-Werte (etwa `beispiel-firma/kasse`, `PR #57`). S
 | `E2E_DATABASE_URL` | `postgresql://postgres:dev@localhost:55432/postgres` | Admin-Zugang, in dem die Testdatenbank angelegt wird |
 | `E2E_DB` | `dashboard_e2e` | Name der Wegwerf-Datenbank, muss auf `_e2e` enden |
 | `E2E_PORT` | `3100` | Port des Next-Dev-Servers |
-| `E2E_AUTH_PORT` | `9191` | Port der Fake-Authelia |
+| `E2E_AUTH_PORT` | `9191` | Port des Fake-Outposts |
 | `SCREENS` | ungesetzt | `1` schaltet die Bildschirmfotos ein |
 | `SCREENS_PATHS` | siehe 4.4 | Pfade für die Fotos |
 
@@ -211,7 +211,7 @@ Wegwerf-Datenbank auf dem eigenen Rechner. Er betrifft kein System außerhalb da
 
 ## 7. Offene Punkte
 
-- Offen: Der Kommentar in `dashboard/e2e/fake-authelia.mjs` spricht von einer „lokalen Ansicht mit Fixtures“. Im Code
+- Offen: Der Kommentar in `dashboard/e2e/fake-outpost.mjs` spricht von einer „lokalen Ansicht mit Fixtures“. Im Code
   gibt es keinen Befehl, der die Fixtures in eine Entwicklungsdatenbank schreibt. `seedFixtures` hat nur den
   Aufrufer `e2e/db.ts`. Ob ein solcher Befehl gewollt ist, ist offen.
 - Offen: Der Smoke läuft gegen `next dev`. Ein Test gegen den Produktionsbau ist nicht vorhanden.

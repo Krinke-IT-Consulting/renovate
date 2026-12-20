@@ -14,12 +14,12 @@ einziger Node-Prozess: der Next-Server. Der Abgleich mit GitHub und Renovate CE 
 - Build-Kontext: `../dashboard` (relativ zu `deploy/`).
 - `mem_limit: 512m` (Begründung im Compose-Kommentar: der Server hat 7,7 GB RAM ohne Swap).
 - `restart: unless-stopped`.
-- `depends_on`: `postgres` (Bedingung `service_healthy`) und `renovate-authelia` (Bedingung `service_healthy`).
+- `depends_on`: `postgres` (Bedingung `service_healthy`) und `renovate-authentik-outpost` (Bedingung `service_started`).
 - Netze: `default` und das externe Proxy-Netz `coolify`. Traefik spricht den Dienst über `coolify` an.
 - Kein Port wird veröffentlicht. Der Dienst hat `EXPOSE 3000` im Dockerfile und den Traefik-Service-Port `3000` im Label.
-- Routing: Router `renovate-dashboard` (https, Priorität 1, Middleware `renovate-authelia@docker`) und
-  `renovate-dashboard-http` (Weiterleitung nach https). Der Webhook-Router von `renovate-ce` (Priorität 100) gewinnt
-  für `/webhook` immer.
+- Routing: Router `renovate-dashboard` (https, Priorität 1, Middleware `renovate-authentik@docker`, am Dashboard
+  definiert) und `renovate-dashboard-http` (Weiterleitung nach https). Der Webhook-Router von `renovate-ce` und der
+  Router des Outposts für `/outpost.goauthentik.io/` (je Priorität 100) gewinnen für ihre Pfade immer.
 - Zusätzliche Umgebungsvariable im Compose: `TZ: Europe/Berlin`. Sie steht nicht im Env-Schema.
 
 ## 2. Dockerfile
@@ -86,40 +86,42 @@ Der Build braucht sie nicht.
 | `MEND_RNV_API_SERVER_SECRET` | nicht leer | Compose, Coolify (gemeinsamer Wert mit `renovate-ce`) |
 | `MEND_RNV_GITHUB_APP_ID` | nicht leer | Compose, Coolify |
 | `MEND_RNV_GITHUB_APP_KEY` | nicht leer | Compose, Coolify |
-| `AUTHELIA_INTERNAL_URL` | muss mit `http://` oder `https://` beginnen | Compose, `http://renovate-authelia:9091` |
+| `AUTHENTIK_OUTPOST_INTERNAL_URL` | muss mit `http://` oder `https://` beginnen | Compose, `http://renovate-authentik-outpost:9000` |
 
 Zur Lesung:
 
 - Gelesen wird erst zur Laufzeit: `getEnv()` (alle Werte, einmal gecacht) und `getEnvFor(...)` (nur benötigte Werte).
-  Der Proxy braucht nur `AUTHELIA_INTERNAL_URL`; der Datenbank-Pool liest `DATABASE_URL` erst beim ersten Zugriff.
+  Der Proxy braucht nur `AUTHENTIK_OUTPOST_INTERNAL_URL`; der Datenbank-Pool liest `DATABASE_URL` erst beim ersten Zugriff.
 - Fehlermeldungen nennen nur Variablennamen (`EnvError`). Werte werden nie ausgegeben.
 - Die Werte für den lokalen Betrieb stehen in `dashboard/.env.local`. Die `.gitignore` im Repo-Root schließt `.env*` aus,
   ausgenommen `.env.example`. Die Namen stehen in der Vorlage `.env.example` im Repo-Root.
   Die Herkunft der einzelnen Werte steht in `../secrets-register.md`. Dieses Dokument nennt keine Werte.
-- Ohne `AUTHELIA_INTERNAL_URL` weist der Proxy alle Anfragen mit 403 ab und loggt das einmal.
+- Ohne `AUTHENTIK_OUTPOST_INTERNAL_URL` weist der Proxy alle Anfragen mit 403 ab und loggt das einmal.
 
 ## 6. Vertrauensgrenze
 
-Das Dashboard vertraut keinem Header von außen. Jede Anfrage braucht eine Sitzung, die Authelia bestätigt
-(`design.md`, Entscheidung 4; Umsetzung in `src/proxy.ts` und `src/lib/session-check.ts`).
+Das Dashboard vertraut keinem Header von außen. Jede Anfrage braucht eine Sitzung, die der Authentik-Outpost bestätigt
+(Change `authentik-login`, `design.md`, Entscheidung 3; Umsetzung in `src/proxy.ts` und `src/lib/session-check.ts`).
 
 Ablauf je Anfrage (`proxy.ts`, Funktion `proxy`):
 
-1. Ohne Cookie: 403, ohne Anfrage an Authelia.
+1. Ohne Cookie: 403, ohne Anfrage an den Outpost.
 2. Sonst `createSessionChecker().check()`:
    - Ausnahme: `GET /api/health` wird ohne Prüfung durchgelassen.
    - Cache-Schlüssel: SHA-256 über Cookie und Host (`x-forwarded-host` oder `host`). Nur positive Ergebnisse werden
      gecacht, 30 Sekunden, höchstens 500 Einträge. Abgelaufene Einträge werden beim Zugriff entfernt; beim Überlauf fällt
      der älteste Eintrag weg.
-   - Anfrage an `GET {AUTHELIA_INTERNAL_URL}/api/authz/forward-auth` mit dem Cookie und den Headern `X-Forwarded-Method`,
-     `X-Forwarded-Proto` (Standard `https`), `X-Forwarded-Host`, `X-Forwarded-Uri`, optional `X-Forwarded-For`.
-     Zeitlimit 3 Sekunden, Weiterleitungen werden nicht gefolgt.
-   - Erlaubt nur bei Status 200 und einem nicht leeren Header `Remote-User`. `Remote-Name` und `Remote-Email` werden
-     übernommen, wenn gesetzt.
-   - Jeder andere Status, jeder Netzfehler und jede Antwort ohne `Remote-User` führt zu 403. Bei Netzfehlern und
+   - Anfrage an `GET {AUTHENTIK_OUTPOST_INTERNAL_URL}/outpost.goauthentik.io/auth/nginx` mit dem Cookie, dem Header
+     `X-Original-URL` (`<proto>://<host><pfad><query>`, der Endpunkt liest die ursprüngliche Adresse daraus) und den
+     Headern `X-Forwarded-Method`, `X-Forwarded-Proto` (Standard `https`), `X-Forwarded-Host`, `X-Forwarded-Uri`,
+     optional `X-Forwarded-For`. Kein `Authorization`-Header. Zeitlimit 3 Sekunden, Weiterleitungen werden nicht gefolgt.
+   - Erlaubt nur bei Status 200 und einem nicht leeren Header `X-authentik-username`. `X-authentik-name` und
+     `X-authentik-email` werden übernommen, wenn gesetzt.
+   - Jeder andere Status, jeder Netzfehler und jede Antwort ohne `X-authentik-username` führt zu 403. Bei Netzfehlern und
      5xx-Antworten wird höchstens einmal je Minute geloggt, ohne Werte.
-3. Erlaubt: Die eingehenden Header `remote-user`, `remote-name`, `remote-email`, `remote-groups` und `x-dashboard-user`
-   werden entfernt. Danach setzt der Proxy `x-dashboard-user` auf den Wert von `Remote-User` aus der Antwort von Authelia.
+3. Erlaubt: Alle eingehenden Header `x-authentik-*` und `remote-*` sowie `x-dashboard-user` werden entfernt
+   (`isStrippedHeader` in `session-check.ts`). Danach setzt der Proxy `x-dashboard-user` auf den Wert von
+   `X-authentik-username` aus der Antwort des Outposts.
    Server Actions lesen den Nutzer nur aus diesem Header (`src/actions/context.ts`).
 4. Verweigert: 403, Text `Zugriff verweigert`, `cache-control: no-store`, ohne Details.
 

@@ -177,7 +177,7 @@ Rollout-Vorgang: ein Onboarding- oder Build-Check-PR, den das Dashboard anlegt. 
 |---|---|
 | `repository_id` | FK auf `repositories`, `ON DELETE cascade`. |
 | `kind` | `onboarding` oder `build_check`. |
-| `triggered_by` | Authelia-Nutzer oder `auto` (automatisches Onboarding). |
+| `triggered_by` | Authentik-Nutzer oder `auto` (automatisches Onboarding); ältere Einträge tragen den Authelia-Nutzer, ohne Migration. |
 | `pr_url`, `pr_number` | Link und Nummer des angelegten PR. |
 | `status` | `pending` (Vorgang läuft), `pr_open`, `merged`, `failed`, `closed`. |
 | `error` | Meldung bei Fehlschlag oder Abbruch, ohne Werte aus der Plattform. |
@@ -195,7 +195,7 @@ Protokoll der Aktionen in der Oberfläche. Nur Einfügen, kein Ändern.
 
 | Spalte | Bedeutung |
 |---|---|
-| `actor` | Authelia-Nutzer, der die Aktion ausgelöst hat (oder `auto`). |
+| `actor` | Authentik-Nutzer, der die Aktion ausgelöst hat (oder `auto`); ältere Einträge tragen den Authelia-Nutzer, ohne Migration. |
 | `action` | Art der Aktion. Vorkommende Werte: `job.trigger`, `job.trigger_all`, `repo.own_ci`, `settings.auto_onboarding`, `rollout.onboarding`, `rollout.build_check`, `rollout.onboarding.failed`, `rollout.build_check.failed`, `pr.merge`, `pr.merge.skipped`, `pr.merge.failed`, `pr.merge_bulk` (siehe `merge.md`, Abschnitt 12). |
 | `target` | Ziel der Aktion, als Text (etwa der Repo-Name). |
 | `created_at` | Zeitpunkt. |

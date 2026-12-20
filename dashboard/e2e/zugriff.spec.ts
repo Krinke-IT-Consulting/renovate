@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Ohne Authelia-Cookie weist der Proxy jede Anfrage ab, auch statische Dateien und Server-Aktionen.
+// Ohne Sitzungs-Cookie des Outposts weist der Proxy jede Anfrage ab, auch statische Dateien und Server-Aktionen.
 test.describe("Zugriff ohne Sitzung", () => {
   test("Seite, statische Datei und Server-Action-Aufruf liefern 403", async ({ playwright, request, baseURL }) => {
     // Pfad einer echten statischen Datei aus der HTML-Antwort (mit Cookie aus der Konfiguration).

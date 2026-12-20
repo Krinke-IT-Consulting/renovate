@@ -8,7 +8,7 @@ const valid = {
   MEND_RNV_API_SERVER_SECRET: "test-api-secret",
   MEND_RNV_GITHUB_APP_ID: "12345",
   MEND_RNV_GITHUB_APP_KEY: "test-app-key",
-  AUTHELIA_INTERNAL_URL: "http://renovate-authelia:9091",
+  AUTHENTIK_OUTPOST_INTERNAL_URL: "http://renovate-authentik-outpost:9000",
 };
 
 function catchError(fn: () => unknown): EnvError {
@@ -22,7 +22,7 @@ function catchError(fn: () => unknown): EnvError {
 
 describe("parseEnv", () => {
   it("akzeptiert vollständige Konfiguration", () => {
-    expect(parseEnv(valid).AUTHELIA_INTERNAL_URL).toBe("http://renovate-authelia:9091");
+    expect(parseEnv(valid).AUTHENTIK_OUTPOST_INTERNAL_URL).toBe("http://renovate-authentik-outpost:9000");
   });
 
   it("bricht bei fehlendem Wert mit dem Namen ab", () => {
@@ -35,13 +35,13 @@ describe("parseEnv", () => {
   });
 
   it("behandelt leere Werte wie fehlende", () => {
-    const error = catchError(() => parseEnv({ ...valid, AUTHELIA_INTERNAL_URL: "  " }));
-    expect(error.names).toEqual(["AUTHELIA_INTERNAL_URL"]);
+    const error = catchError(() => parseEnv({ ...valid, AUTHENTIK_OUTPOST_INTERNAL_URL: "  " }));
+    expect(error.names).toEqual(["AUTHENTIK_OUTPOST_INTERNAL_URL"]);
   });
 
-  it("verlangt für AUTHELIA_INTERNAL_URL eine http(s)-URL", () => {
-    const error = catchError(() => parseEnv({ ...valid, AUTHELIA_INTERNAL_URL: "renovate-authelia:9091" }));
-    expect(error.names).toEqual(["AUTHELIA_INTERNAL_URL"]);
+  it("verlangt für AUTHENTIK_OUTPOST_INTERNAL_URL eine http(s)-URL", () => {
+    const error = catchError(() => parseEnv({ ...valid, AUTHENTIK_OUTPOST_INTERNAL_URL: "renovate-authentik-outpost:9000" }));
+    expect(error.names).toEqual(["AUTHENTIK_OUTPOST_INTERNAL_URL"]);
   });
 
   it("gibt bei ungültigen Werten keinen Wert aus", () => {
@@ -58,8 +58,8 @@ describe("parseEnv", () => {
   });
 
   it("prüft mit keys nur die genannten Variablen", () => {
-    expect(parseEnv({ AUTHELIA_INTERNAL_URL: "http://a:1" }, ["AUTHELIA_INTERNAL_URL"])).toEqual({
-      AUTHELIA_INTERNAL_URL: "http://a:1",
+    expect(parseEnv({ AUTHENTIK_OUTPOST_INTERNAL_URL: "http://a:1" }, ["AUTHENTIK_OUTPOST_INTERNAL_URL"])).toEqual({
+      AUTHENTIK_OUTPOST_INTERNAL_URL: "http://a:1",
     });
     const error = catchError(() => parseEnv({}, ["DATABASE_URL"]));
     expect(error.names).toEqual(["DATABASE_URL"]);

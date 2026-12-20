@@ -14,7 +14,7 @@ export const envSchema = z.object({
   MEND_RNV_API_SERVER_SECRET: nonEmpty,
   MEND_RNV_GITHUB_APP_ID: nonEmpty,
   MEND_RNV_GITHUB_APP_KEY: nonEmpty,
-  AUTHELIA_INTERNAL_URL: nonEmpty.refine((v) => /^https?:\/\//.test(v)),
+  AUTHENTIK_OUTPOST_INTERNAL_URL: nonEmpty.refine((v) => /^https?:\/\//.test(v)),
 });
 
 export type Env = z.infer<typeof envSchema>;

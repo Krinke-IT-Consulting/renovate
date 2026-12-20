@@ -10,7 +10,7 @@ export type RolloutKind = "onboarding" | "build_check";
 export type RolloutRequest = {
   repositoryId: string;
   kind: RolloutKind;
-  /** Authelia-Nutzer (x-dashboard-user) oder "auto" beim automatischen Onboarding. */
+  /** Authentik-Nutzer (x-dashboard-user; ältere Einträge: Authelia-Nutzer) oder "auto" beim automatischen Onboarding. */
   actor: string;
   /**
    * Nur beim automatischen Onboarding: Fehlschläge vor dem Anlegen der Aktion (Vorabfragen,

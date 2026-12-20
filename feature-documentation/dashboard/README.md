@@ -48,7 +48,7 @@ Die Next.js-App nutzt den App Router. Die Datei `src/proxy.ts` ist der Request-E
 | `ce/` | Client der Renovate-CE-API (`client.ts`), Fehler, Mapping von Gründen und Status (`mapping.ts`), Log-Auszug (`log-excerpt.ts`), Typen. |
 | `sync/` | Abgleich: Scheduler und Intervalle (`scheduler.ts`), Advisory-Locks (`lock.ts`), GitHub- und CE-Durchlauf (`github-sync.ts`, `ce-sync.ts`), Probleme (`problems-sync.ts`), Rollout-Nachzug (`rollouts.ts`), Stempel (`sync-state.ts`). |
 | `db/` | Schema (`schema.ts`), Pool und Drizzle-Client (`client.ts`), Migrationen (`migrate.ts`, Einstieg `migrate-cli.ts`), Gesundheitsprüfung (`health.ts`), Testdaten (`fixtures.ts`). |
-| `lib/` | Hilfsfunktionen ohne Fachlogik: Sitzungsprüfung bei Authelia (`session-check.ts`), Adressparameter (`search-params.ts`), Formatierung, sichere externe Links, Log-Ansicht. |
+| `lib/` | Hilfsfunktionen ohne Fachlogik: Sitzungsprüfung beim Authentik-Outpost (`session-check.ts`), Adressparameter (`search-params.ts`), Formatierung, sichere externe Links, Log-Ansicht. |
 
 Dazu auf oberster Ebene:
 
@@ -59,16 +59,16 @@ Dazu auf oberster Ebene:
 | `src/proxy.ts` | Request-Eingang: Sitzungsprüfung für jede Anfrage (siehe `betrieb.md`). |
 
 Weitere Ordner im Projekt: `drizzle/` (Migrationen), `scripts/build-migrate.mjs` (bündelt `dist/migrate.js`),
-`e2e/` (Playwright-Smoke mit Fake-Authelia und Fake-CE), `public/images/` (Logos).
+`e2e/` (Playwright-Smoke mit Fake-Outpost und Fake-CE), `public/images/` (Logos).
 
 ## 3. Request-Pfad
 
 1. Jede Anfrage passiert `src/proxy.ts`. Der Matcher fehlt, also gilt die Prüfung auch für statische Dateien.
 2. `proxy.ts` ruft `createSessionChecker` aus `src/lib/session-check.ts` auf. Ohne Cookie wird sofort mit 403 geantwortet.
-   Sonst fragt das Dashboard Authelia unter `AUTHELIA_INTERNAL_URL` (`/api/authz/forward-auth`), ob die Sitzung gültig ist.
+   Sonst fragt das Dashboard den Authentik-Outpost unter `AUTHENTIK_OUTPOST_INTERNAL_URL` (`/outpost.goauthentik.io/auth/nginx`), ob die Sitzung gültig ist.
    Positive Antworten werden 30 Sekunden gecacht.
-3. Bei gültiger Sitzung entfernt `proxy.ts` die eingehenden Header `remote-user`, `remote-name`, `remote-email`,
-   `remote-groups` und `x-dashboard-user` und setzt `x-dashboard-user` aus der Antwort von Authelia.
+3. Bei gültiger Sitzung entfernt `proxy.ts` die eingehenden Header `x-authentik-*`, `remote-*` und
+   `x-dashboard-user` und setzt `x-dashboard-user` aus der Antwort des Outposts (`X-authentik-username`).
    Die Ausnahme ist `GET /api/health`; diese Anfrage geht ohne Sitzung durch.
 4. Server Components unter `src/app/` holen die Datenbank über `getDb()` (`src/db/client.ts`) und lesen direkt mit
    Drizzle über `src/queries/`. Die Seiten rufen dafür keine eigene HTTP-Route auf.

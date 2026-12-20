@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { ActionError } from "./result";
 
-/** Header, den proxy.ts aus der Antwort von Authelia setzt (nie aus der Anfrage übernimmt). */
+/** Header, den proxy.ts aus der Antwort des Authentik-Outposts setzt (nie aus der Anfrage übernimmt). */
 const USER_HEADER = "x-dashboard-user";
 
 /**

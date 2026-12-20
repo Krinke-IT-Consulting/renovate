@@ -1,18 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnvFor } from "@/env";
 import {
-  STRIPPED_HEADERS,
   USER_HEADER,
   createSessionChecker,
+  isStrippedHeader,
   type SessionChecker,
 } from "@/lib/session-check";
 
 /**
  * Next 16 "Proxy" (früher Middleware, Node-Laufzeit): Jede Anfrage braucht eine gültige
- * Authelia-Sitzung, die das Dashboard selbst bei Authelia prüft (design.md, Entscheidung 4).
+ * Authentik-Sitzung, die das Dashboard selbst beim Outpost im internen Netz prüft (Change
+ * authentik-login, design.md, Entscheidung 3).
  * Läuft ohne matcher auf alles, damit auch statische Dateien nur über den Login erreichbar sind.
- * Eingehende Remote-*- und x-dashboard-user-Header werden entfernt; der Nutzer kommt allein aus
- * der Antwort von Authelia.
+ * Eingehende X-authentik-*-, Remote-*- und x-dashboard-user-Header werden entfernt; der Nutzer kommt
+ * allein aus der Antwort des Outposts.
  */
 let checker: SessionChecker | undefined;
 let configLogged = false;
@@ -20,12 +21,16 @@ let configLogged = false;
 function getChecker(): SessionChecker | undefined {
   if (checker) return checker;
   try {
-    checker = createSessionChecker({ autheliaUrl: getEnvFor("AUTHELIA_INTERNAL_URL").AUTHELIA_INTERNAL_URL });
+    checker = createSessionChecker({
+      outpostUrl: getEnvFor("AUTHENTIK_OUTPOST_INTERNAL_URL").AUTHENTIK_OUTPOST_INTERNAL_URL,
+    });
     return checker;
   } catch {
     if (!configLogged) {
       configLogged = true;
-      console.error("AUTHELIA_INTERNAL_URL ist nicht gesetzt oder ungültig: Alle Anfragen werden mit 403 abgewiesen.");
+      console.error(
+        "AUTHENTIK_OUTPOST_INTERNAL_URL ist nicht gesetzt oder ungültig: Alle Anfragen werden mit 403 abgewiesen.",
+      );
     }
     return undefined;
   }
@@ -52,7 +57,9 @@ export async function proxy(request: NextRequest) {
   if (!result.allow) return denied();
 
   const headers = new Headers(request.headers);
-  for (const name of STRIPPED_HEADERS) headers.delete(name);
+  for (const name of [...headers.keys()]) {
+    if (isStrippedHeader(name)) headers.delete(name);
+  }
   if (result.user) headers.set(USER_HEADER, result.user.user);
   return NextResponse.next({ request: { headers } });
 }

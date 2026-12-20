@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Der Nutzer kommt ausschliesslich aus x-dashboard-user, das proxy.ts aus der Authelia-Antwort setzt.
+  // Der Nutzer kommt ausschliesslich aus x-dashboard-user, das proxy.ts aus der Antwort des Authentik-Outposts setzt.
   const account = (await headers()).get("x-dashboard-user")?.trim().slice(0, 64) || null;
   // Ohne Datenbank bleibt die Shell bedienbar; der Stempel meldet den Ausfall.
   let sync: SyncSourceState[] | null;
