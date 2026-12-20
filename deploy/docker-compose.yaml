@@ -118,7 +118,7 @@ services:
   # Image-Version = Version des Authentik-Servers (kit-platform, stacks/authentik/compose.yaml).
   # Das Image bringt seinen eigenen HEALTHCHECK mit (/authentik healthcheck proxy).
   renovate-authentik-outpost:
-    image: ghcr.io/goauthentik/proxy:2026.11.0
+    image: ghcr.io/goauthentik/proxy:2026.11.1
     restart: unless-stopped
     environment:
       AUTHENTIK_HOST: https://login.krinke-it.cloud
