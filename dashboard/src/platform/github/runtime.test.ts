@@ -24,7 +24,7 @@ describe("gemeinsame Instanzen je Prozess", () => {
     vi.stubEnv("MEND_RNV_API_SERVER_SECRET", "fixture");
     vi.stubEnv("MEND_RNV_GITHUB_APP_ID", "1");
     vi.stubEnv("MEND_RNV_GITHUB_APP_KEY", privateKey);
-    vi.stubEnv("AUTHELIA_INTERNAL_URL", "http://authelia.test:9091");
+    vi.stubEnv("AUTHENTIK_OUTPOST_INTERNAL_URL", "http://outpost.test:9000");
     vi.resetModules();
 
     const { getGitHubAdapter } = await import("./runtime");

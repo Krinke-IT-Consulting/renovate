@@ -30,7 +30,7 @@ Eine eigene Übersicht über alle Repos, die es so weder in Renovate CE (ohne We
 
 ## Operating Context
 
-- Läuft unter `renovate.krinke-it.cloud` hinter einer eigenen Authelia-Instanz (`renovate-auth.krinke-it.cloud`, mit 2FA). Der Login erfolgt über Authelia, das Dashboard hat keine eigene Nutzerverwaltung.
+- Läuft unter `renovate.krinke-it.cloud` hinter einem Authentik-Outpost im Stack (Forward-Auth). Der Login erfolgt über Authentik (`login.krinke-it.cloud`, mit MFA), das Dashboard hat keine eigene Nutzerverwaltung.
 - Datenquellen: die Job-API von Renovate CE sowie die GitHub-API über die GitHub App der Plattform. Abgeglichen wird per Polling (Jobs etwa jede Minute, GitHub etwa alle 5 Minuten), nicht in Echtzeit.
 - Daneben gibt es zwei Orte, die das Dashboard nicht ersetzt, sondern verlinkt: die Dependency-Dashboard-Issues von Renovate in jedem Repo und die PRs selbst auf GitHub.
 - Ziel-Repos: rund 25, erwartet sind bis zu 50, mit gemischten Ökosystemen (npm, pnpm, Bun, Python, Go, Docker/Compose, GitHub Actions, Expo, AWS CDK).

@@ -1,23 +1,23 @@
-# Renovate-Plattform fuer Coolify (Change compose-stack).
+# Renovate-Plattform fuer Coolify (Changes compose-stack und authentik-login).
 # Coolify: Base Directory = /deploy, Compose-Datei = /docker-compose.yaml.
-# Build-Kontexte sind relativ zu dieser Datei (./postgres, ./authelia,
-# ../renovate-ce, ../dashboard).
+# Build-Kontexte sind relativ zu dieser Datei (./postgres, ../renovate-ce, ../dashboard).
 #
-# In Coolify bekommt KEIN Dienst eine Domain. Alle drei oeffentlichen Ziele werden ueber die
+# In Coolify bekommt KEIN Dienst eine Domain. Alle oeffentlichen Ziele werden ueber die
 # eigenen Traefik-Labels unten geroutet:
-#   renovate.krinke-it.cloud/webhook (exakt) -> renovate-ce:8080, ohne Login
-#   renovate.krinke-it.cloud (alles andere)  -> renovate-dashboard:3000, hinter Authelia
-#   renovate-auth.krinke-it.cloud            -> renovate-authelia:9091
+#   renovate.krinke-it.cloud/webhook (exakt)          -> renovate-ce:8080, ohne Login
+#   renovate.krinke-it.cloud/outpost.goauthentik.io/  -> renovate-authentik-outpost:9000 (Callback
+#                                                        und Abmeldung der Anmeldung bei Authentik)
+#   renovate.krinke-it.cloud (alles andere)           -> renovate-dashboard:3000, hinter dem Outpost
+# Die Anmeldung selbst liegt bei Authentik (https://login.krinke-it.cloud, Plattform kit-platform).
 # Coolify-Domains wuerden zusaetzliche Router erzeugen: bei renovate-ce mit Strip-Prefix-Risiko
-# (/webhook/api koennte die CE-API oeffnen), beim Dashboard einen ungeschuetzten Router fuer
-# "/", und bei Authelia verwirft die Coolify-API den Port 9091 aus der Domain.
+# (/webhook/api koennte die CE-API oeffnen), beim Dashboard einen ungeschuetzten Router fuer "/".
 # Kein Dienst veroeffentlicht Ports. Die Job-API von CE bleibt im Stack-Netz.
 #
 # Geheimnisse nur als Variablen-Platzhalter; Werte stehen in Coolify (Herkunft: .env.example).
 # Kein ${VAR:?} hier: Coolify fuehrt `compose build` nur mit Build-Variablen aus, die Secrets
 # sind bewusst nur zur Laufzeit gesetzt. Pflichtwerte prueft stattdessen der Containerstart:
 # renovate-ce ueber renovate-ce/check-env.sh, Postgres ueber sein Init-Skript und das offizielle
-# Image, Authelia selbst (startet ohne seine Secrets nicht).
+# Image, der Outpost selbst (startet ohne AUTHENTIK_OUTPOST_TOKEN nicht).
 
 services:
   postgres:
@@ -109,54 +109,40 @@ services:
       - traefik.http.middlewares.renovate-redirect-https.redirectscheme.permanent=true
       - traefik.http.routers.renovate-webhook-http.service=noop@internal
 
-  # Dienstname eindeutig, weil er als Alias im geteilten Proxy-Netz "coolify" erscheint
-  # (vaultsync betreibt dort eine eigene Authelia).
-  renovate-authelia:
-    build:
-      context: ./authelia
+  # Authentik-Outpost (Typ proxy, Modus forward_single) fuer renovate.krinke-it.cloud. Laeuft im Stack,
+  # damit Traefik ihn im Docker-Netz erreicht: ueber das Internet ersetzt ein vorgelagertes Traefik
+  # X-Forwarded-Host, und Authentik fand die Anwendung nicht (kit-platform, external-apps.md).
+  # Dienstname eindeutig (Praefix), weil er als Alias im geteilten Proxy-Netz "coolify" erscheint:
+  # andere Stacks auf dem Server betreiben ebenfalls einen Outpost, und gleiche Aliase wuerden die
+  # Forward-Auth-Aufrufe reihum an den falschen Outpost schicken.
+  # Image-Version = Version des Authentik-Servers (kit-platform, stacks/authentik/compose.yaml).
+  # Das Image bringt seinen eigenen HEALTHCHECK mit (/authentik healthcheck proxy).
+  renovate-authentik-outpost:
+    image: ghcr.io/goauthentik/proxy:2026.11.0
     restart: unless-stopped
     environment:
-      AUTHELIA_SESSION_SECRET: ${AUTHELIA_SESSION_SECRET}
-      AUTHELIA_STORAGE_ENCRYPTION_KEY: ${AUTHELIA_STORAGE_ENCRYPTION_KEY}
-      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET: ${AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET}
-    volumes:
-      - authelia-data:/data
+      AUTHENTIK_HOST: https://login.krinke-it.cloud
+      AUTHENTIK_INSECURE: "false"
+      # Herkunft: Keeper, Record platform/authentik-outpost-ext-renovate (Feld password), von Hand
+      # als Laufzeit-Variable in Coolify gesetzt (ohne "beim Build verfuegbar"). Siehe .env.example.
+      AUTHENTIK_TOKEN: ${AUTHENTIK_OUTPOST_TOKEN}
     networks:
       default:
-      # Zusaetzlich im Proxy-Netz, weil unklar ist, ob Coolify Traefik an das Stack-Netz haengt
-      # (Forward-Auth-Aufruf und Router muessen Authelia erreichen). Erreichbar dort ueber den
-      # eindeutigen Dienstnamen renovate-authelia.
+      # Traefik erreicht den Outpost fuer Router und Forward-Auth ueber das Proxy-Netz.
       coolify:
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9091/api/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
     labels:
-      # Forward-Auth-Middleware. Name "renovate-authelia" statt "authelia": Middleware-Namen
-      # gelten global im Traefik des Servers, und vaultsync betreibt eine eigene Authelia.
-      # Die Adresse ist intern (Dienstname im Proxy-Netz, siehe oben).
+      # Router fuer den Pfad des Outposts (Callback und Abmeldung). Hoehere Prioritaet als der
+      # Catch-all des Dashboards (1); ohne Middleware, sonst liefe die Anmeldung in eine Schleife.
+      # Nur https: Der Redirect von http auf https laeuft ueber den Router des Dashboards.
       - traefik.enable=true
       - traefik.docker.network=coolify
-      - traefik.http.middlewares.renovate-authelia.forwardauth.address=http://renovate-authelia:9091/api/authz/forward-auth
-      - traefik.http.middlewares.renovate-authelia.forwardauth.trustForwardHeader=true
-      - traefik.http.middlewares.renovate-authelia.forwardauth.authResponseHeaders=Remote-User,Remote-Groups,Remote-Email,Remote-Name
-      # Anmeldeportal renovate-auth.krinke-it.cloud (eigene Router, fester Port 9091).
-      - traefik.http.services.renovate-auth.loadbalancer.server.port=9091
-      - traefik.http.routers.renovate-auth.rule=Host(`renovate-auth.krinke-it.cloud`)
-      - traefik.http.routers.renovate-auth.entryPoints=https
-      - traefik.http.routers.renovate-auth.tls=true
-      - traefik.http.routers.renovate-auth.tls.certresolver=letsencrypt
-      - traefik.http.routers.renovate-auth.service=renovate-auth
-      - traefik.http.routers.renovate-auth-http.rule=Host(`renovate-auth.krinke-it.cloud`)
-      - traefik.http.routers.renovate-auth-http.entryPoints=http
-      - traefik.http.routers.renovate-auth-http.middlewares=renovate-redirect-https@docker
-      # Redirect-Middleware identisch an jedem Dienst mit http-Router definiert: Traefik blendet
-      # ungesunde Container aus, und die Router der anderen Dienste sollen davon nicht abhängen.
-      - traefik.http.middlewares.renovate-redirect-https.redirectscheme.scheme=https
-      - traefik.http.middlewares.renovate-redirect-https.redirectscheme.permanent=true
-      - traefik.http.routers.renovate-auth-http.service=noop@internal
+      - traefik.http.services.renovate-outpost.loadbalancer.server.port=9000
+      - traefik.http.routers.renovate-outpost.rule=Host(`renovate.krinke-it.cloud`) && PathPrefix(`/outpost.goauthentik.io/`)
+      - traefik.http.routers.renovate-outpost.priority=100
+      - traefik.http.routers.renovate-outpost.entryPoints=https
+      - traefik.http.routers.renovate-outpost.tls=true
+      - traefik.http.routers.renovate-outpost.tls.certresolver=letsencrypt
+      - traefik.http.routers.renovate-outpost.service=renovate-outpost
 
   # Dienstname eindeutig, weil er als Alias im geteilten Proxy-Netz "coolify" erscheint.
   renovate-dashboard:
@@ -171,9 +157,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      # Das Dashboard prueft jede Sitzung bei Authelia (Entscheidung 4 im Change dashboard).
-      renovate-authelia:
-        condition: service_healthy
+      # Das Dashboard prueft jede Sitzung beim Outpost (Change authentik-login). Bewusst nur
+      # service_started: Ist Authentik nicht erreichbar, weist das Dashboard Anfragen ohnehin mit 403
+      # ab (fail-closed); ein Neustart-Zyklus wegen eines Authentik-Ausfalls waere kein Gewinn.
+      renovate-authentik-outpost:
+        condition: service_started
     environment:
       # Passwort ist hex, daher ohne URL-Encoding in der Verbindungszeichenfolge.
       DATABASE_URL: postgresql://dashboard:${DASHBOARD_DB_PASSWORD}@postgres:5432/dashboard
@@ -183,9 +171,9 @@ services:
       MEND_RNV_API_SERVER_SECRET: ${MEND_RNV_API_SERVER_SECRET}
       MEND_RNV_GITHUB_APP_ID: ${MEND_RNV_GITHUB_APP_ID}
       MEND_RNV_GITHUB_APP_KEY: ${MEND_RNV_GITHUB_APP_KEY}
-      # Interne Adresse von Authelia: Das Dashboard fragt dort fuer jede Anfrage die Sitzung ab
+      # Interne Adresse des Outposts: Das Dashboard fragt dort fuer jede Anfrage die Sitzung ab
       # und weist Anfragen ohne gueltige Sitzung mit 403 ab. Kein Secret, nur Konfiguration.
-      AUTHELIA_INTERNAL_URL: http://renovate-authelia:9091
+      AUTHENTIK_OUTPOST_INTERNAL_URL: http://renovate-authentik-outpost:9000
       TZ: Europe/Berlin
     networks:
       default:
@@ -203,13 +191,15 @@ services:
     labels:
       # Eigene Router "renovate-dashboard" (https) und "renovate-dashboard-http" (Weiterleitung).
       # Coolifys redirect_enabled gilt nur fuer von Coolify erzeugte Router, nicht fuer diese;
-      # deshalb die eigene Redirect-Middleware (wird auch von den Routern an renovate-ce und
-      # renovate-authelia wiederverwendet).
-      # Prioritaet 1 = Catch-all fuer den Host; der Webhook-Router an renovate-ce (100) gewinnt
-      # fuer /webhook immer.
-      # Middleware: nur Authelia (Anmeldung). Die Vertrauensgrenze liegt im Dashboard: Es prueft die
-      # Sitzung selbst bei Authelia, Aufrufe ohne gueltige Sitzung bekommen 403, auch direkt aus
-      # anderen Containern. Keine ${...} in Labels: Coolify schreibt jedes $ als $$ um.
+      # deshalb die eigene Redirect-Middleware (wird auch vom Router an renovate-ce wiederverwendet).
+      # Prioritaet 1 = Catch-all fuer den Host; der Webhook-Router an renovate-ce und der Router
+      # des Outposts (je 100) gewinnen fuer ihre Pfade immer.
+      # Middleware: nur Forward-Auth beim Outpost (Anmeldung). Sie ist hier am Dashboard definiert,
+      # nicht am Outpost: So bleibt sie auch dann bekannt, wenn der Outpost ungesund ist; Traefik
+      # blendet ungesunde Container samt Labels aus, und der Router bliebe sonst ohne Middleware.
+      # Die Vertrauensgrenze liegt im Dashboard: Es prueft die Sitzung selbst beim Outpost, Aufrufe
+      # ohne gueltige Sitzung bekommen 403, auch direkt aus anderen Containern.
+      # Keine ${...} in Labels: Coolify schreibt jedes $ als $$ um.
       - traefik.enable=true
       - traefik.docker.network=coolify
       - traefik.http.services.renovate-dashboard.loadbalancer.server.port=3000
@@ -218,7 +208,7 @@ services:
       - traefik.http.routers.renovate-dashboard.entryPoints=https
       - traefik.http.routers.renovate-dashboard.tls=true
       - traefik.http.routers.renovate-dashboard.tls.certresolver=letsencrypt
-      - traefik.http.routers.renovate-dashboard.middlewares=renovate-authelia@docker
+      - traefik.http.routers.renovate-dashboard.middlewares=renovate-authentik@docker
       - traefik.http.routers.renovate-dashboard.service=renovate-dashboard
       - traefik.http.routers.renovate-dashboard-http.rule=Host(`renovate.krinke-it.cloud`)
       - traefik.http.routers.renovate-dashboard-http.priority=1
@@ -227,6 +217,12 @@ services:
       - traefik.http.routers.renovate-dashboard-http.service=noop@internal
       - traefik.http.middlewares.renovate-redirect-https.redirectscheme.scheme=https
       - traefik.http.middlewares.renovate-redirect-https.redirectscheme.permanent=true
+      # Forward-Auth beim Outpost im Stack (interne Adresse, Dienstname im Proxy-Netz). Name mit
+      # Praefix, weil Middleware-Namen im Traefik des Servers global gelten. Der Outpost antwortet
+      # ohne Sitzung mit 302 auf die Anmeldung bei Authentik; mit Sitzung setzt er die X-authentik-*-Header.
+      - traefik.http.middlewares.renovate-authentik.forwardauth.address=http://renovate-authentik-outpost:9000/outpost.goauthentik.io/auth/traefik
+      - traefik.http.middlewares.renovate-authentik.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.renovate-authentik.forwardauth.authResponseHeaders=X-authentik-username,X-authentik-groups,X-authentik-entitlements,X-authentik-email,X-authentik-name,X-authentik-uid,X-authentik-jwt,X-authentik-meta-jwks,X-authentik-meta-outpost,X-authentik-meta-provider,X-authentik-meta-app,X-authentik-meta-version
 
 networks:
   coolify:
@@ -235,5 +231,4 @@ networks:
 
 volumes:
   postgres-data:
-  authelia-data:
   renovate-cache:

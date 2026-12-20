@@ -1,6 +1,6 @@
 # Fortschritt
 
-Stand: 2026-12-04
+Stand: 2026-12-20
 
 ## Umgesetzt
 
@@ -30,7 +30,7 @@ Stand: 2026-12-04
 
 ## In Arbeit
 
-- Kein offener Change
+- Change `authentik-login` (Change 7 der kit-platform, Tools an Authentik anbinden): Anmeldung von Authelia auf einen Authentik-Outpost im Stack umgestellt (Forward-Auth, Image `ghcr.io/goauthentik/proxy:2026.11.0`). Dashboard fragt den Outpost intern (`/outpost.goauthentik.io/auth/nginx`, Nutzer aus `X-authentik-username`, fail-closed), Authelia (Dienst, Konfiguration, Nutzerskript, Variablen) entfernt, `/webhook` unverändert ohne Login. Stand im Repo (PR offen, nicht gemergt, nicht deployt). Offen für den Betreiber: `AUTHENTIK_OUTPOST_TOKEN` aus Keeper in Coolify setzen, Merge, Deploy, Prüfung, danach Authelia-Volume, alte Variablen und DNS `renovate-auth.krinke-it.cloud` aufräumen — Runbook: `feature-documentation/betrieb-coolify.md`, Abschnitt 10; Spec-Change: `openspec/changes/authentik-login/`
 
 ## Ausstehend
 

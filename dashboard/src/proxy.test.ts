@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const AUTH = "http://authelia.test:9091";
+const OUTPOST = "http://outpost.test:9000";
 
 /** Frisches Modul je Test: proxy.ts hält den Checker im Modulzustand. */
 async function loadProxy() {
@@ -29,9 +29,10 @@ describe("proxy()", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    vi.stubEnv("AUTHELIA_INTERNAL_URL", AUTH);
+    vi.stubEnv("AUTHENTIK_OUTPOST_INTERNAL_URL", OUTPOST);
     fetchMock = vi.fn(
-      async () => new Response(null, { status: 200, headers: { "Remote-User": "echter-nutzer", "Remote-Name": "Echt" } }),
+      async () =>
+        new Response(null, { status: 200, headers: { "X-authentik-username": "echter-nutzer", "X-authentik-name": "Echt" } }),
     );
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -43,16 +44,19 @@ describe("proxy()", () => {
     vi.restoreAllMocks();
   });
 
-  it("entfernt eingehende Remote-* und x-dashboard-user und setzt den Nutzer nur aus der Authelia-Antwort", async () => {
+  it("entfernt eingehende X-authentik-*, Remote-* und x-dashboard-user und setzt den Nutzer nur aus der Outpost-Antwort", async () => {
     const proxy = await loadProxy();
     const res = await proxy(
       req("/repos", {
         headers: {
-          cookie: "authelia_session=abc",
+          cookie: "authentik_proxy_abc=abc",
           "remote-user": "angreifer",
           "remote-groups": "admins",
           "remote-name": "Angreifer",
           "remote-email": "a@evil.test",
+          "x-authentik-username": "angreifer",
+          "x-authentik-groups": "admin",
+          "x-authentik-meta-app": "evil",
           "x-dashboard-user": "angreifer",
         },
       }),
@@ -64,13 +68,17 @@ describe("proxy()", () => {
     expect(h["remote-groups"]).toBeUndefined();
     expect(h["remote-name"]).toBeUndefined();
     expect(h["remote-email"]).toBeUndefined();
-    // Authelia wurde mit dem Cookie gefragt, nicht mit den gefälschten Headern.
-    const [, init] = fetchMock.mock.calls[0]!;
-    expect((init as RequestInit).headers).toMatchObject({ Cookie: "authelia_session=abc" });
+    expect(h["x-authentik-username"]).toBeUndefined();
+    expect(h["x-authentik-groups"]).toBeUndefined();
+    expect(h["x-authentik-meta-app"]).toBeUndefined();
+    // Der Outpost wurde mit dem Cookie gefragt, nicht mit den gefälschten Headern.
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${OUTPOST}/outpost.goauthentik.io/auth/nginx`);
+    expect((init as RequestInit).headers).toMatchObject({ Cookie: "authentik_proxy_abc=abc" });
     expect(JSON.stringify((init as RequestInit).headers)).not.toMatch(/angreifer/i);
   });
 
-  it("setzt x-dashboard-user nicht, wenn Authelia keinen Nutzer liefert, und weist ab", async () => {
+  it("setzt x-dashboard-user nicht, wenn der Outpost keinen Nutzer liefert, und weist ab", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 401 }));
     const proxy = await loadProxy();
     const res = await proxy(req("/", { headers: { cookie: "x=1", "x-dashboard-user": "angreifer" } }));
@@ -78,20 +86,35 @@ describe("proxy()", () => {
     expect(forwarded(res)["x-dashboard-user"]).toBeUndefined();
   });
 
-  it("antwortet ohne Cookie mit 403, ohne Authelia zu fragen", async () => {
+  it("antwortet ohne Cookie mit 403, ohne den Outpost zu fragen", async () => {
     const proxy = await loadProxy();
     const res = await proxy(req("/"));
     expect(res.status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("antwortet bei fehlender AUTHELIA_INTERNAL_URL mit 403, auch mit Cookie", async () => {
-    vi.stubEnv("AUTHELIA_INTERNAL_URL", "");
+  it("antwortet bei fehlender AUTHENTIK_OUTPOST_INTERNAL_URL mit 403, auch mit Cookie", async () => {
+    vi.stubEnv("AUTHENTIK_OUTPOST_INTERNAL_URL", "");
     const proxy = await loadProxy();
     const res = await proxy(req("/", { headers: { cookie: "x=1" } }));
     expect(res.status).toBe(403);
     expect(await res.text()).toBe("Zugriff verweigert");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("antwortet mit 403, wenn der Outpost nicht erreichbar ist (fail-closed), auch mit Cookie", async () => {
+    fetchMock.mockRejectedValue(new Error("ECONNREFUSED"));
+    const proxy = await loadProxy();
+    const res = await proxy(req("/", { headers: { cookie: "x=1" } }));
+    expect(res.status).toBe(403);
+    expect(await res.text()).toBe("Zugriff verweigert");
+  });
+
+  it("antwortet bei Zeitüberschreitung des Outposts mit 403", async () => {
+    fetchMock.mockRejectedValue(new DOMException("timeout", "TimeoutError"));
+    const proxy = await loadProxy();
+    const res = await proxy(req("/", { headers: { cookie: "x=1" } }));
+    expect(res.status).toBe(403);
   });
 
   it("lässt GET /api/health ohne Prüfung durch", async () => {

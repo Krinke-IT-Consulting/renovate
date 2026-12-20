@@ -6,5 +6,7 @@ export const navItems = [
   { href: "/probleme", label: "Probleme" },
 ] as const;
 
-export const LOGOUT_URL = "https://renovate-auth.krinke-it.cloud/logout";
+// Abmeldung am Outpost (Pfad wird von Traefik an den Outpost geroutet, design.md, Entscheidung 5):
+// beendet die Sitzung dort und leitet zum Abmelden bei Authentik weiter.
+export const LOGOUT_URL = "/outpost.goauthentik.io/sign_out";
 export const APP_NAME = "Krinke-IT - Update Zentrale";

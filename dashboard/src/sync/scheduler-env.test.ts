@@ -23,7 +23,7 @@ describe("startSyncFromEnv: ungültiger GitHub-App-Schlüssel", () => {
     vi.stubEnv("MEND_RNV_API_SERVER_SECRET", "fixture");
     vi.stubEnv("MEND_RNV_GITHUB_APP_ID", "1");
     vi.stubEnv("MEND_RNV_GITHUB_APP_KEY", secret);
-    vi.stubEnv("AUTHELIA_INTERNAL_URL", "http://authelia.test:9091");
+    vi.stubEnv("AUTHENTIK_OUTPOST_INTERNAL_URL", "http://outpost.test:9000");
     vi.resetModules();
     // Der Adapter kommt aus der gemeinsamen Fabrik (platform/github/runtime.ts).
     vi.doMock("@/platform/github/adapter", async (importOriginal) => {

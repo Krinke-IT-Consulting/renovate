@@ -334,7 +334,7 @@ Vitest (`dashboard/`):
 - `src/domain/report.test.ts`: Merge-Aktion im Lagebericht für grüne Sicherheits- und Major-Updates.
 - `src/queries/repo-detail.test.ts`: Die Repo-Detailabfrage reicht `headSha` und `mergeMethods` je offenem PR weiter.
 
-Playwright (`dashboard/e2e/merge.spec.ts`, gegen Fake-Authelia und Fake-CE, mit `E2E_FAKE_PLATFORM=1`):
+Playwright (`dashboard/e2e/merge.spec.ts`, gegen Fake-Outpost und Fake-CE, mit `E2E_FAKE_PLATFORM=1`):
 
 - „Mergen in der PR-Liste“ und „Mergen im Lagebericht“: wo der Knopf erscheint, Dialoginhalt, Abbrechen ohne AuditLog,
   Repo mit nur Merge-Commit, rote CI, Repo ohne Methode, Repo-Detail.

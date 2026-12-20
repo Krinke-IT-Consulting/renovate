@@ -253,7 +253,7 @@ export const rolloutActions = pgTable(
       .notNull()
       .references(() => repositories.id, { onDelete: "cascade" }),
     kind: rolloutKindEnum("kind").notNull(),
-    /** Authelia-Nutzer oder "auto". */
+    /** Authentik-Nutzer (ältere Einträge: Authelia-Nutzer) oder "auto". */
     triggeredBy: text("triggered_by").notNull(),
     prUrl: text("pr_url"),
     prNumber: integer("pr_number"),

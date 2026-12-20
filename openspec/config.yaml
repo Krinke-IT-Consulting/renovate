@@ -7,8 +7,8 @@ context: |
   Tech stack: Mend Renovate CE (ghcr.io/mend/renovate-ce, Version gepinnt) mit
   globaler config.js und Shared Preset default.json; Dashboard in Next.js
   (App Router, TypeScript), Tailwind CSS, shadcn/ui, TanStack Table; PostgreSQL
-  mit Drizzle ORM; Octokit (GitHub App, Installation-Tokens); Authelia als
-  Forward-Auth; Deployment als Docker-Compose-Stack in Coolify (Traefik);
+  mit Drizzle ORM; Octokit (GitHub App, Installation-Tokens); Authentik-Outpost
+  (Forward-Auth, Anmeldung über Authentik); Deployment als Docker-Compose-Stack in Coolify (Traefik);
   Build-Check als GitHub Actions Reusable Workflow.
   Konventionen: Conventional Commits; alle Plattformzugriffe über das Interface
   PlatformAdapter (MVP: GitHubAdapter, später GitLabAdapter); Datenmodell ist

@@ -1,16 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSessionChecker, type SessionRequest } from "./session-check";
+import { createSessionChecker, isStrippedHeader, type SessionRequest } from "./session-check";
 
-const URL_BASE = "http://renovate-authelia:9091";
+const URL_BASE = "http://renovate-authentik-outpost:9000";
+const ENDPOINT = `${URL_BASE}/outpost.goauthentik.io/auth/nginx`;
 
 function req(over: { method?: string; pathname?: string; search?: string; headers?: Record<string, string> } = {}): SessionRequest {
   const { headers: h, ...rest } = over;
-  const map = new Headers({ cookie: "renovate_authelia_session=test", host: "renovate.example", ...h });
+  const map = new Headers({ cookie: "authentik_proxy_abc=test", host: "renovate.example", ...h });
   return { method: "GET", pathname: "/", search: "?a=1", ...rest, headers: map };
 }
 
 function ok(user = "admin") {
-  return new Response(null, { status: 200, headers: { "Remote-User": user, "Remote-Name": "Test Name" } });
+  return new Response(null, {
+    status: 200,
+    headers: { "X-authentik-username": user, "X-authentik-name": "Test Name", "X-authentik-email": "t@example.test" },
+  });
 }
 
 function setup(respond: () => Promise<Response> | Response = () => ok()) {
@@ -18,7 +22,7 @@ function setup(respond: () => Promise<Response> | Response = () => ok()) {
   let t = 1_000_000;
   const logError = vi.fn();
   const checker = createSessionChecker({
-    autheliaUrl: URL_BASE,
+    outpostUrl: URL_BASE,
     fetch: fetchMock,
     now: () => t,
     logError,
@@ -27,16 +31,17 @@ function setup(respond: () => Promise<Response> | Response = () => ok()) {
 }
 
 describe("createSessionChecker", () => {
-  it("erlaubt eine gültige Sitzung und übernimmt den Nutzer aus Authelia", async () => {
+  it("erlaubt eine gültige Sitzung und übernimmt den Nutzer aus der Antwort des Outposts", async () => {
     const { checker, fetchMock } = setup();
     const result = await checker.check(req({ headers: { "x-forwarded-for": "203.0.113.7" } }));
-    expect(result).toEqual({ allow: true, user: { user: "admin", name: "Test Name" } });
+    expect(result).toEqual({ allow: true, user: { user: "admin", name: "Test Name", email: "t@example.test" } });
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${URL_BASE}/api/authz/forward-auth`);
+    expect(url).toBe(ENDPOINT);
     expect(init?.redirect).toBe("manual");
     expect(init?.headers).toMatchObject({
-      Cookie: "renovate_authelia_session=test",
+      Cookie: "authentik_proxy_abc=test",
       Accept: "application/json",
+      "X-Original-URL": "https://renovate.example/?a=1",
       "X-Forwarded-Method": "GET",
       "X-Forwarded-Proto": "https",
       "X-Forwarded-Host": "renovate.example",
@@ -45,10 +50,18 @@ describe("createSessionChecker", () => {
     });
   });
 
+  it("schickt keinen Authorization-Header mit: Bearer- oder Basic-Anmeldung zählt nicht", async () => {
+    const { checker, fetchMock } = setup();
+    await checker.check(req({ headers: { authorization: "Bearer geheim" } }));
+    const sent = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
+    expect(Object.keys(sent).map((k) => k.toLowerCase())).not.toContain("authorization");
+  });
+
   it("nutzt x-forwarded-proto und x-forwarded-host der Anfrage", async () => {
     const { checker, fetchMock } = setup();
     await checker.check(req({ headers: { "x-forwarded-proto": "http", "x-forwarded-host": "a.example" } }));
     expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({
+      "X-Original-URL": "http://a.example/?a=1",
       "X-Forwarded-Proto": "http",
       "X-Forwarded-Host": "a.example",
     });
@@ -59,12 +72,28 @@ describe("createSessionChecker", () => {
     expect(await checker.check(req())).toEqual({ allow: false });
   });
 
-  it("weist 200 ohne Remote-User ab", async () => {
+  it("weist 200 ohne X-authentik-username ab (z. B. Ausnahmepfad oder Endpunkt des Outposts)", async () => {
     const { checker } = setup(() => new Response(null, { status: 200 }));
     expect(await checker.check(req())).toEqual({ allow: false });
   });
 
-  it("weist ab, wenn Authelia nicht erreichbar ist, und loggt höchstens einmal pro Minute ohne Werte", async () => {
+  it("weist 200 mit leerem X-authentik-username ab", async () => {
+    const { checker } = setup(() => new Response(null, { status: 200, headers: { "X-authentik-username": "  " } }));
+    expect(await checker.check(req())).toEqual({ allow: false });
+  });
+
+  it("ignoriert Remote-User in der Antwort: Nur X-authentik-username zählt", async () => {
+    const { checker } = setup(() => new Response(null, { status: 200, headers: { "Remote-User": "admin" } }));
+    expect(await checker.check(req())).toEqual({ allow: false });
+  });
+
+  it("weist 500 des Outposts ab und loggt es (z. B. nicht lesbare X-Original-URL)", async () => {
+    const { checker, logError } = setup(() => new Response(null, { status: 500 }));
+    expect(await checker.check(req())).toEqual({ allow: false });
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it("weist ab, wenn der Outpost nicht erreichbar ist, und loggt höchstens einmal pro Minute ohne Werte", async () => {
     const { checker, logError, advance } = setup(() => {
       throw new Error("ECONNREFUSED test-cookie-wert");
     });
@@ -72,6 +101,7 @@ describe("createSessionChecker", () => {
     await checker.check(req());
     expect(logError).toHaveBeenCalledTimes(1);
     expect(logError.mock.calls[0][0]).not.toContain("test");
+    expect(logError.mock.calls[0][0]).not.toContain("ECONNREFUSED");
     advance(61_000);
     await checker.check(req());
     expect(logError).toHaveBeenCalledTimes(2);
@@ -82,15 +112,55 @@ describe("createSessionChecker", () => {
     expect(await checker.check(req())).toEqual({ allow: false });
   });
 
-  it("ignoriert einen gefälschten eingehenden Remote-User: Nutzer stammt aus der Authelia-Antwort", async () => {
-    const { checker, fetchMock } = setup(() => ok("echter-nutzer"));
-    const result = await checker.check(req({ headers: { "remote-user": "admin", "x-dashboard-user": "admin" } }));
-    expect(result).toMatchObject({ allow: true, user: { user: "echter-nutzer" } });
-    const sent = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
-    expect(Object.keys(sent).map((k) => k.toLowerCase())).not.toContain("remote-user");
+  it("bricht den Aufruf nach dem Zeitlimit tatsächlich ab (fail-closed ohne Antwort)", async () => {
+    // fetch, das nie antwortet und nur auf das Abbruchsignal reagiert.
+    const hanging = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    );
+    const checker = createSessionChecker({ outpostUrl: URL_BASE, fetch: hanging, timeoutMs: 20, logError: vi.fn() });
+    expect(await checker.check(req())).toEqual({ allow: false });
+    expect(hanging).toHaveBeenCalledTimes(1);
   });
 
-  it("ruft ohne Cookie Authelia nicht auf und weist ab", async () => {
+  it("ignoriert gefälschte eingehende Header: Nutzer stammt aus der Antwort des Outposts", async () => {
+    const { checker, fetchMock } = setup(() => ok("echter-nutzer"));
+    const result = await checker.check(
+      req({
+        headers: {
+          "remote-user": "admin",
+          "x-dashboard-user": "admin",
+          "x-authentik-username": "admin",
+          "x-authentik-groups": "admin",
+        },
+      }),
+    );
+    expect(result).toMatchObject({ allow: true, user: { user: "echter-nutzer" } });
+    const sent = Object.keys(fetchMock.mock.calls[0][1]?.headers as Record<string, string>).map((k) => k.toLowerCase());
+    expect(sent).not.toContain("remote-user");
+    expect(sent).not.toContain("x-dashboard-user");
+    expect(sent).not.toContain("x-authentik-username");
+    expect(sent).not.toContain("x-authentik-groups");
+  });
+
+  it("verwirft den gefälschten Nutzer, wenn der Outpost 401 meldet", async () => {
+    const { checker } = setup(() => new Response(null, { status: 401 }));
+    const result = await checker.check(req({ headers: { "x-authentik-username": "admin", "x-dashboard-user": "admin" } }));
+    expect(result).toEqual({ allow: false });
+  });
+
+  it("erkennt zu entfernende Header", () => {
+    for (const name of ["X-authentik-username", "x-authentik-meta-app", "X-Authentik-Jwt", "Remote-User", "remote-groups", "X-Dashboard-User"]) {
+      expect(isStrippedHeader(name), name).toBe(true);
+    }
+    for (const name of ["cookie", "x-forwarded-for", "authorization", "x-authentikfoo", "user-agent"]) {
+      expect(isStrippedHeader(name), name).toBe(false);
+    }
+  });
+
+  it("ruft ohne Cookie den Outpost nicht auf und weist ab", async () => {
     const { checker, fetchMock } = setup();
     const headers = new Headers({ host: "renovate.example" });
     expect(await checker.check({ method: "GET", pathname: "/", headers })).toEqual({ allow: false });
@@ -124,7 +194,7 @@ describe("createSessionChecker", () => {
   it("begrenzt den Cache und wirft die ältesten Einträge zuerst raus", async () => {
     const fetchMock = vi.fn(async () => ok());
     const checker = createSessionChecker({
-      autheliaUrl: URL_BASE,
+      outpostUrl: URL_BASE,
       fetch: fetchMock as unknown as typeof fetch,
       maxEntries: 2,
     });

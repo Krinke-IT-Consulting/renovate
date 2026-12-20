@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { e2eDatabaseUrl } from "./e2e/db";
 
 /**
- * Playwright-Smoke mit Fixture-Daten (Task 6.6). Startet Fake-Authelia, Fake-CE und `next dev`
+ * Playwright-Smoke mit Fixture-Daten (Task 6.6). Startet Fake-Outpost, Fake-CE und `next dev`
  * gegen die Wegwerf-Datenbank dashboard_e2e. Die GitHub-Variablen bleiben leer, damit der Abgleich
  * nicht anläuft (instrumentation.ts); die Aktionen sprechen mit dem Fake-CE.
  */
@@ -25,10 +25,10 @@ export default defineConfig({
     locale: "de-DE",
     timezoneId: "Europe/Berlin",
     trace: "retain-on-failure",
-    // Irgendein Cookie genügt der Fake-Authelia.
+    // Irgendein Cookie genügt dem Fake-Outpost.
     storageState: {
       cookies: [
-        { name: "authelia_session", value: "e2e", domain: "127.0.0.1", path: "/", expires: -1, httpOnly: true, secure: false, sameSite: "Lax" },
+        { name: "authentik_proxy_e2e", value: "e2e", domain: "127.0.0.1", path: "/", expires: -1, httpOnly: true, secure: false, sameSite: "Lax" },
       ],
       origins: [],
     },
@@ -39,8 +39,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `FAKE_AUTHELIA_PORT=${AUTH_PORT} node e2e/fake-authelia.mjs`,
-      url: `http://127.0.0.1:${AUTH_PORT}/api/health`,
+      command: `FAKE_OUTPOST_PORT=${AUTH_PORT} node e2e/fake-outpost.mjs`,
+      url: `http://127.0.0.1:${AUTH_PORT}/outpost.goauthentik.io/ping`,
       reuseExistingServer: true,
     },
     {
@@ -56,7 +56,7 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         DATABASE_URL: e2eDatabaseUrl(),
-        AUTHELIA_INTERNAL_URL: `http://127.0.0.1:${AUTH_PORT}`,
+        AUTHENTIK_OUTPOST_INTERNAL_URL: `http://127.0.0.1:${AUTH_PORT}`,
         // Die Aktionen sprechen mit dem Fake-CE. Der Abgleich startet trotzdem nicht: Die
         // GitHub-Variablen sind leer (und überstimmen Werte aus .env.local).
         RENOVATE_CE_API_URL: `http://127.0.0.1:${CE_PORT}`,
