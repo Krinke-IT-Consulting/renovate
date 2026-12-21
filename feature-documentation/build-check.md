@@ -5,6 +5,10 @@ mit dieser Datei). Quellen der Anforderungen: `openspec/changes/build-check/` (`
 `specs/build-check/spec.md`). Offen ist nur die Sichtprüfung der Lauf-Zusammenfassung durch den Betreiber
 (Task 3.5); geschrieben wird sie bereits (Abschnitt 4).
 
+Erweitert im OpenSpec-Change `build-check-fan-out-reduzieren` (Dezember 2026): Auswahl der geprüften Teile bei
+Pull Requests (Eingabe `scope`, Abschnitt 4.1), Docker-Build-Kontext in der Erkennung, Compose-Prüfung im Job
+`Erkennung` statt in eigenen Jobs. Anlass war der Verbrauch an Actions-Minuten (Abschnitt 11, „Kosten“).
+
 Dieses Dokument beschreibt, was `.github/workflows/build-check.yml` tatsächlich tut. Wenn Workflow und
 dieser Text voneinander abweichen, gilt der Workflow. Der Build-Check enthält keine Werte, die nicht im
 Repository stehen dürften.
@@ -12,7 +16,8 @@ Repository stehen dürften.
 ## 1. Überblick
 
 Der Build-Check ist ein wiederverwendbarer GitHub-Actions-Workflow (`on: workflow_call`) in diesem öffentlichen
-Repo. Er erkennt die prüfbaren Teile des aufrufenden Repos selbst und prüft jeden Teil in einem eigenen Job.
+Repo. Er erkennt die prüfbaren Teile des aufrufenden Repos selbst und prüft jeden Node-, Python-, Go- und Docker-Teil
+in einem eigenen Job. Bei Pull Requests sind das nur die Teile, die der PR berührt (Abschnitt 4.1).
 Sein Zweck ist ein Status-Check, an dem das Renovate-Preset Automerge festmacht. Ohne grünen Check mergt
 Renovate nichts (`platformAutomerge: false`, siehe `design.md`, Kontext).
 
@@ -39,12 +44,15 @@ Die Jobs im Überblick:
 
 | Job (Name im Check) | Aufgabe | Läuft wenn |
 |---|---|---|
-| `detect` (`Erkennung`) | sucht die Projekte und baut die Matrix | immer |
+| `detect` (`Erkennung`) | bestimmt die Änderungen des PRs, sucht die Projekte, wählt die zu prüfenden Teile aus, bestimmt den Docker-Build-Kontext, baut die Matrix und prüft alle Compose-Dateien | immer |
 | `node` (`node · <dir>`) | Install, Build, Typecheck, Lint, Tests | mindestens ein Node-Projekt erkannt |
 | `python` (`python · <dir>`) | Install, Kompilieren, pytest | mindestens ein Python-Projekt erkannt |
 | `go` (`go · <dir>`) | build, vet, test | mindestens ein Go-Modul erkannt |
 | `docker` (`docker · <dir>`) | `docker buildx build` ohne Push | mindestens ein Dockerfile erkannt |
-| `compose` (`compose · <dir>`) | `docker compose config` | mindestens eine Compose-Datei erkannt |
+
+„Erkannt“ heißt für `node`, `python`, `go` und `docker`: erkannt und ausgewählt. Ist von einem Ökosystem nichts
+ausgewählt, erscheint der Job als übersprungen; Renovate wertet das nicht als Fehler. Einen Job `compose` gibt es
+seit dem Change `build-check-fan-out-reduzieren` nicht mehr.
 
 Eigenschaften, die für den Betrieb wichtig sind:
 
@@ -69,7 +77,7 @@ Eigenschaften, die für den Betrieb wichtig sind:
 | Python, pip | `requirements*.txt` ohne `uv.lock` und `pyproject.toml` | `uv venv`, `uv pip install -r` je Datei, Kompilieren, pytest | wie uv |
 | Go | `go.mod` | `go build ./...`, `go vet ./...`, `go test ./...` | `go test`: keine `*_test.go` oder `run-tests: false` |
 | Docker | `Dockerfile` (exakter Name) | `docker buildx build --output type=cacheonly` (ohne Push) | nie übersprungen |
-| Compose | `docker-compose*.y*ml` oder `compose*.y*ml` | `docker compose -f … config --no-interpolate --quiet` | nie übersprungen |
+| Compose | `docker-compose*.y*ml` oder `compose*.y*ml` | `docker compose -f … config --no-interpolate --quiet` im Job `Erkennung` | nie übersprungen, auch nicht durch `scope` |
 
 Hinweise zu den Zeilen:
 
@@ -148,9 +156,13 @@ den Check fehlschlagen.
 <kontext>` gebaut. Das Ergebnis bleibt im Build-Cache. Es gibt kein Login, kein Push und kein Tagging. Den
 Build-Kontext bestimmt Abschnitt 7.
 
-**Compose.** Jede Basisdatei wird einzeln mit `docker compose -f <datei> [-f <override>] config
+**Compose.** Die Prüfung läuft im Job `Erkennung`, Schritt „Compose-Dateien prüfen“, bei jedem Lauf und unabhängig
+von `scope`. Jede Basisdatei wird einzeln mit `docker compose -f <datei> [-f <override>] config
 --no-interpolate --quiet` geprüft. Die Option `--no-interpolate` lässt `${VAR}` unaufgelöst. Fehlende Secrets sind
-deshalb kein Fehler. Ein Build oder Start findet nicht statt, die Dockerfiles sind schon im Docker-Job abgedeckt.
+deshalb kein Fehler. Ein Build oder Start findet nicht statt, die Dockerfiles sind schon im Docker-Job abgedeckt. Der Schritt prüft alle
+Dateien, auch wenn eine davon fehlschlägt, setzt je ungültiger Datei eine Annotation `::error file=<dir>/<datei>::`,
+schreibt eine Tabelle „Compose-Prüfung“ in die Zusammenfassung und lässt `Erkennung` am Ende fehlschlagen. Ein
+eigener Job je Compose-Datei hätte bei wenigen Sekunden Laufzeit je eine volle abgerechnete Minute gekostet.
 
 ### 2.6 Selbsttest der Beispiele
 
@@ -173,6 +185,14 @@ Die Datei `.github/workflows/test-build-check.yml` ruft den Build-Check in einer
 | `compose` | `compose.yaml` mit `${SECRET}` und Override-Datei |
 | `node-postgres` | Test, der per `DATABASE_URL` auf Postgres zugreift (mit `postgres: true`) |
 
+Der Job `Auswahl` im selben Workflow prüft die Auswahl der Teile (Abschnitt 4.1) ohne echten PR:
+`tests/build-check/selection/run.sh` zieht den `run`-Block des Schritts „Prüfbare Teile erkennen“ per `yq` aus
+`build-check.yml` und führt ihn im Beispiel-Monorepo `tests/build-check/selection/repo/` mit vorgegebenen
+Änderungslisten aus (ein Projekt, zwei Projekte, Dockerfile-Verzeichnis, Docker-Wurzel-Kontext, Workflow-Datei,
+gemischt, leere Liste, Diff fehlgeschlagen, Liste fehlt, `scope: all`, Push, ungültiger `scope`, Compose-Liste).
+Geprüft wird also genau die ausgelieferte Fassung. Lokal: `bash tests/build-check/selection/run.sh` (bash ≥ 4,
+`jq`, `yq` v4). Der Auslöser umfasst zusätzlich `tests/build-check/selection/**`.
+
 Die Negativfälle liegen in `tests/build-check/negative/` und laufen nicht im Selbsttest (Abschnitt 8.1).
 
 ## 3. Eingaben
@@ -191,6 +211,7 @@ Alle Eingaben sind optional. Ohne Eingaben läuft die Erkennung über das ganze 
 | `postgres-port` | number | `5432` | Port der Wegwerf-Postgres auf `localhost`. |
 | `pre-test-command` | string | leer | Shell-Befehl im Projektverzeichnis, vor den Tests (Abschnitt 6). |
 | `docker-context` | string | `auto` | Build-Kontext der Dockerfiles: `auto`, `dockerfile` oder `repository` (Abschnitt 7). |
+| `scope` | string | `changed` | Auswahl bei Pull Requests: `changed` prüft nur berührte Teile (mit Rückfall auf alles), `all` prüft immer alles (Abschnitt 4.1). Andere Werte lassen `Erkennung` fehlschlagen. |
 
 Beispiel mit mehreren Eingaben (Monorepo, Tests und Docker-Kontext):
 
@@ -223,8 +244,67 @@ Der Job `detect` (Name `Erkennung`) durchsucht `working-directory`:
 - **Matrix-Namen:** `<ökosystem> · <verzeichnis>`, das Verzeichnis ist der Pfad ab Repo-Wurzel (etwa
   `node · apps/api`).
 - **Zusammenfassung:** Der Job schreibt in `$GITHUB_STEP_SUMMARY` einen Abschnitt „Erkannte Teile“ mit
-  Suchwurzel, aktiven Ökosystemen, Ausschlüssen und einer Tabelle aller Treffer (Ökosystem, Verzeichnis,
-  Paketmanager oder Dateien). Dort sieht man, was nicht erkannt wurde.
+  Suchwurzel, aktiven Ökosystemen, Ausschlüssen, dem Auswahlmodus (`changed` oder `all`) samt Grund einer
+  vollständigen Prüfung und einer Tabelle aller Treffer (Ökosystem, Verzeichnis, Paketmanager oder Dateien,
+  Build-Kontext, „geprüft / übersprungen“). Dort sieht man, was nicht erkannt oder übersprungen wurde. Darunter
+  folgt die Tabelle „Compose-Prüfung“.
+
+### 4.1 Auswahl der geprüften Teile (`scope`)
+
+Bei `pull_request` mit `scope: changed` (Vorgabe) prüft der Build-Check nur die Teile, die der PR berührt. In
+allen anderen Fällen prüft er alle erkannten Teile.
+
+**Änderungsliste.** Der Schritt „Änderungen bestimmen“ läuft nur bei `pull_request` mit `scope: changed`. Der
+Checkout in `detect` hat `fetch-depth: 2`. Bei `pull_request` ist `HEAD` der Merge-Commit
+`refs/pull/<n>/merge`, sein erster Elternteil die Spitze des Basis-Branches. `git diff --name-only --no-renames
+HEAD^1 HEAD` liefert die Dateien des PRs nach `$RUNNER_TEMP/changed-files.txt`; umbenannte Dateien zählen mit
+altem und neuem Pfad. Zusätzliche Rechte oder API-Aufrufe braucht das nicht. Hat `HEAD` keinen zweiten Elternteil
+(etwa wenn ein Aufrufer einen anderen `ref` auscheckt) oder schlägt der Diff fehl, gibt der Schritt nur einen
+Fehlergrund weiter. Die Liste steht im Log des Schritts.
+
+**Zuordnung.** Ein Teil ist berührt, wenn sein Verzeichnis ein Präfix einer geänderten Datei ist (gleicher Pfad
+oder `<dir>/…`), bei Docker-Teilen zusätzlich sein Build-Kontext. Verglichen wird auf Pfaden ab Repo-Wurzel, auch
+wenn `working-directory` gesetzt ist. Compose-Dateien sind keine Teile der Auswahl, sie werden immer geprüft.
+
+**Rückfall auf alles.** Alle erkannten Teile werden geprüft, und die Zusammenfassung nennt den Grund, wenn
+
+- `scope: all` gesetzt ist,
+- das Ereignis kein `pull_request` ist (Push, `workflow_dispatch` und andere),
+- die Änderungsliste fehlt, sich nicht bestimmen lässt oder leer ist,
+- eine geänderte Datei keinem Teil zugeordnet ist. Das betrifft Workflows, Root-Konfiguration, `README.md`,
+  gemeinsame Verzeichnisse ohne eigenes Projekt, Dateien außerhalb von `working-directory` oder unter
+  `exclude-paths` und Dateien in Verzeichnissen, die nur eine Compose-Datei haben (etwa `deploy/`).
+
+**Teile an der Repo-Wurzel.** Ein Teil mit Verzeichnis `.` oder ein Docker-Teil mit Kontext `.` wird von jeder
+Datei berührt und ist damit bei jedem PR ausgewählt. Er macht eine Datei aber nicht „zugeordnet“: Sonst würde in
+Repos mit einem Wurzel-Projekt oder einem Dockerfile mit Wurzel-Kontext jede Änderung an Workflows oder
+Root-Dateien nur diesen einen Teil prüfen, statt auf alles zurückzufallen. Folge: In einem Monorepo, dessen
+Dockerfile die Repo-Wurzel als Kontext hat, löst eine Änderung in einem gemeinsamen Verzeichnis wie
+`packages/shared` die vollständige Prüfung aus. Eine Änderung in `apps/api` (dem Verzeichnis des Dockerfiles)
+oder in einem anderen Projektverzeichnis prüft dagegen nur die berührten Teile, plus diesen Docker-Teil.
+
+**Beispiel dieses Repos** (`build-check-self.yml`, `exclude-paths: tests/build-check`): Ein PR, der nur
+`dashboard/package.json` ändert, prüft `node · dashboard` und `docker · dashboard`; `docker · renovate-ce` und
+`docker · deploy/postgres` sind übersprungen. Ein PR an `.github/workflows/build-check.yml` prüft alles.
+
+**Risiko Nachbarabhängigkeiten.** Die Auswahl löst keine Abhängigkeiten zwischen Projekten auf (Workspaces,
+`replace` in `go.mod`, TS-Pfade auf Nachbarverzeichnisse). Ändert ein PR nur ein Projekt, von dem ein anderes
+abhängt, läuft der abhängige Teil nicht. Der Push auf `main` prüft danach alles, spätestens dort wird der Fehler
+sichtbar, aber dann ist ein Renovate-PR womöglich schon gemergt. Repos mit solchen Abhängigkeiten setzen
+`scope: all`:
+
+```yaml
+jobs:
+  build-check:
+    uses: Krinke-IT-Consulting/renovate/.github/workflows/build-check.yml@v1
+    with:
+      scope: all
+```
+
+`scope: all` ist außerdem sinnvoll, wenn ein Repo Pflicht-Checks über Branch-Schutz auf einzelne Jobnamen setzt
+(übersprungene Jobs melden dort keinen Erfolg), oder zur Fehlersuche, wenn man die frühere Wirkung zurückhaben will.
+
+### 4.2 Bekannte Grenzen der Erkennung
 
 Bekannte Grenzen der Erkennung:
 
@@ -324,7 +404,10 @@ Pilot, `design.md`, Entscheidung 5).
 7. Keine Quellen, oder kein Treffer bis zur Wurzel: das eigene Verzeichnis. Der Build scheitert dann mit der
    Meldung von Docker selbst.
 
-Die Zusammenfassung zeigt den gewählten Kontext und den Grund, zum Beispiel „COPY/ADD-Quellen dort gefunden“ oder
+Den Kontext bestimmt der Job `Erkennung` und schreibt ihn als Felder `context` und `context_reason` in die
+Docker-Matrix; er bestimmt dort auch, welche Änderungen einen Docker-Teil berühren (Abschnitt 4.1). Der Job
+`docker` baut mit diesem Kontext. Die Zusammenfassungen von `Erkennung` und `docker` zeigen den gewählten Kontext
+und den Grund, zum Beispiel „COPY/ADD-Quellen dort gefunden“ oder
 „keine COPY/ADD-Quellen, eigenes Verzeichnis“.
 
 ### 7.3 Werte der Eingabe `docker-context`
@@ -335,8 +418,8 @@ Die Zusammenfassung zeigt den gewählten Kontext und den Grund, zum Beispiel „
 | `dockerfile` | immer das Verzeichnis des Dockerfiles |
 | `repository` | immer die Repo-Wurzel (Arbeitsverzeichnis des Checkouts, nicht `working-directory`) |
 
-Die Eingabe gilt für alle Dockerfiles des Aufrufs. Ein unbekannter Wert bricht den Docker-Job mit einer Meldung ab.
-Der Job prüft ihn nur, wenn es überhaupt Dockerfiles gibt.
+Die Eingabe gilt für alle Dockerfiles des Aufrufs. Ein unbekannter Wert bricht den Job `Erkennung` mit einer Meldung
+ab. Geprüft wird er nur, wenn es überhaupt Dockerfiles gibt.
 
 ### 7.4 Grenzen
 
@@ -363,6 +446,7 @@ einmalig auf einem eigenen Branch mit `working-directory: tests/build-check/nega
 | `lockfile-mismatch` | Job `node`, Schritt „Install (eingefrorene Lockfile)“: `npm ci` | fehlgeschlagen in „Install (eingefrorene Lockfile)“ |
 | `red-test` | Job `node`, Schritt „Tests“ | fehlgeschlagen in „Tests“ |
 | `python-syntax` | Job `python`, Schritt „Quellen kompilieren“: `broken.py` | fehlgeschlagen in „Quellen kompilieren“ |
+| `compose-invalid` | Job `Erkennung`, Schritt „Compose-Dateien prüfen“: Annotation an `compose.yaml` | lokal geprüft (`docker compose config` meldet `services.app.ports must be a array`), Lauf auf einem Test-Branch steht aus |
 
 ### 8.2 Pilot in `Hiwamashi/smoking-tracker` (Task 5.3)
 
@@ -388,7 +472,8 @@ https://github.com/Hiwamashi/smoking-tracker/actions/runs/38568278409 ist vollst
   Abschnitt 6.1.
 - **Rechte.** Auf Workflow-Ebene steht `permissions: contents: read`. Es gibt keinen Login, keinen Push, keine
   Kommentare und kein Anlegen von Commits oder Releases.
-- **Checkout ohne Credentials.** Alle sechs `actions/checkout`-Schritte setzen `persist-credentials: false`.
+- **Checkout ohne Credentials.** Alle 5 `actions/checkout`-Schritte setzen `persist-credentials: false`. Der
+  Checkout in `detect` holt mit `fetch-depth: 2` zusätzlich die Eltern des Merge-Commits, ohne weitere Rechte.
 - **Eingaben nur über `env:`.** Die Werte aus `inputs.*` und `matrix.*` gehen als Umgebungsvariablen in die
   Schritte. In keinem `run:`-Block steht ein `${{ … }}`. Das verhindert Script-Injection.
 - **Fork-PRs.** Ein PR aus einem Fork erhält keine Secrets und keine Schreibrechte (Spec, Abschnitt „Keine
@@ -470,7 +555,12 @@ Dort kann der neue Stand automatisch gemergt werden, sobald der Check grün ist.
   vorhanden). Native Builds finden nicht statt, sie bleiben bei EAS.
 - **Nicht geprüft:** PowerShell (laut `proposal.md` ausgeschlossen), macOS- und iOS-Builds.
 - **Kosten.** Der Workflow ist öffentlich und läuft in privaten Repos mit deren Actions-Minuten. Im kostenlosen Plan
-  sind das laut `proposal.md` 2.000 Minuten pro Monat je Organisation beziehungsweise Konto.
+  sind das laut `proposal.md` 2.000 Minuten pro Monat je Organisation beziehungsweise Konto. GitHub rechnet jeden
+  Job auf volle Minuten auf. Am 2026-12-21 lag Krinke-IT-Consulting bei rund 91 %; ein typischer Lauf in
+  `app-remarkable-vaultsync` hatte 9 Jobs, rund 5 Minuten Rechenzeit und 10 abgerechnete Minuten. Deshalb prüft der
+  Build-Check bei PRs nur berührte Teile und Compose im Job `Erkennung` (Abschnitte 2.5 und 4.1). Kontrolle eine
+  Woche nach dem Rollout: `gh api "/organizations/Krinke-IT-Consulting/settings/billing/usage/summary?repository=<repo>"`
+  mit den Dezember-Werten vergleichen.
 - **Caching.** Außer dem Cache der `setup-*`-Actions gibt es keinen Cache über Läufe hinaus.
 - **Kein Deploy, Release oder Coverage.** Der Workflow veröffentlicht nichts.
 - **Keine Rollout-Automatik.** Das Verteilen der Aufruf-Datei auf weitere Repos übernimmt das Dashboard (über

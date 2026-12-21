@@ -12,3 +12,7 @@ concurrency:
 jobs:
   build-check:
     uses: Krinke-IT-Consulting/renovate/.github/workflows/build-check.yml@v1
+    # Bei Pull Requests werden nur die berührten Teile geprüft. Hängen Projekte im Repo voneinander ab
+    # (Workspaces, gemeinsame Pakete), immer alles prüfen:
+    # with:
+    #   scope: all

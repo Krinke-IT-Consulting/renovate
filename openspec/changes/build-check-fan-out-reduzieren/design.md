@@ -45,6 +45,7 @@ So lässt sich der Erkennungsschritt im Selbsttest mit einer vorgegebenen Änder
 
 - Die Pfade aus `git diff` sind relativ zur Repo-Wurzel, Projektverzeichnisse relativ zu `working-directory`. Verglichen wird nach Umrechnung auf Repo-Wurzel-Pfade.
 - Eine Datei berührt einen Teil, wenn sein Verzeichnis (bei Docker: sein Build-Kontext) ein Präfix des Dateipfads ist. Ein Teil im Wurzelverzeichnis `.` wird damit von jeder Änderung berührt.
+- Teile an der Repo-Wurzel (Verzeichnis `.` oder Docker-Kontext `.`) werden von jeder Datei berührt und damit immer ausgewählt, machen eine Datei aber nicht zuordenbar. Sonst prüfte eine Änderung an einer Workflow-Datei in Repos mit Wurzel-Projekt oder Wurzel-Kontext nur diesen Teil, entgegen dem Szenario „Änderung an einer Workflow-Datei“. Bei Docker-Teilen zählt für die Zuordnung zusätzlich das Verzeichnis des Dockerfiles. (Klarstellung bei der Umsetzung.)
 - Berührt eine Datei keinen Teil, gilt Rückfall auf alles. Dazu zählen auch Dateien außerhalb von `working-directory` und unter `exclude-paths`. Das ist bewusst konservativ: Workflows, Root-Konfiguration oder gemeinsame Verzeichnisse ohne eigenes Projekt lösen eine vollständige Prüfung aus.
 - Gelöschte und umbenannte Dateien zählen mit beiden Pfaden (`--name-only` mit `--no-renames`).
 - Die Matrizen enthalten danach nur die ausgewählten Teile. `has_<kind>` wird `false`, wenn von einem Ökosystem nichts ausgewählt ist. Der Job erscheint dann als übersprungen, und Renovate wertet einen übersprungenen Job nicht als Fehler.

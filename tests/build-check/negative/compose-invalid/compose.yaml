@@ -1,0 +1,6 @@
+services:
+  app:
+    image: alpine:3
+    # absichtlich ungültig: ports muss eine Liste sein
+    ports: 8080
+    unknown_key: true

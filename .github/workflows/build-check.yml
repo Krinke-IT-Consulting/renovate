@@ -51,6 +51,10 @@ on:
         description: "Build-Kontext der Dockerfiles: auto (aus den COPY/ADD-Quellen), dockerfile (eigenes Verzeichnis) oder repository (Repo-Wurzel)"
         type: string
         default: auto
+      scope:
+        description: "Auswahl der geprüften Teile bei Pull Requests: changed (nur berührte Teile, sonst alles) oder all (immer alles)"
+        type: string
+        default: changed
 
 permissions:
   contents: read
@@ -69,13 +73,41 @@ jobs:
       has_go: ${{ steps.detect.outputs.has_go }}
       matrix_docker: ${{ steps.detect.outputs.matrix_docker }}
       has_docker: ${{ steps.detect.outputs.has_docker }}
-      matrix_compose: ${{ steps.detect.outputs.matrix_compose }}
-      has_compose: ${{ steps.detect.outputs.has_compose }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Bei pull_request ist HEAD der Merge-Commit; Tiefe 2 holt seine Eltern für den Diff.
+          fetch-depth: 2
+
+      - name: Änderungen bestimmen
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          SCOPE: ${{ inputs.scope }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          # Nur bei pull_request mit scope 'changed' nötig. Die Entscheidung über Auswahl oder
+          # vollständige Prüfung trifft der nächste Schritt; hier entsteht nur die Liste oder ein Fehlergrund.
+          if [ "$EVENT" != "pull_request" ] || [ "${SCOPE:-changed}" != "changed" ]; then
+            echo "Keine Änderungsliste nötig: Ereignis oder scope verlangen die vollständige Prüfung."
+            exit 0
+          fi
+          list="$RUNNER_TEMP/changed-files.txt"
+          # Erster Elternteil des Merge-Commits ist die Spitze des Basis-Branches.
+          if ! git rev-parse -q --verify 'HEAD^2' >/dev/null; then
+            echo "error=HEAD ist kein Merge-Commit, Basis-Stand nicht bestimmbar" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git -c core.quotePath=false diff --name-only --no-renames 'HEAD^1' HEAD >"$list"; then
+            echo "error=Vergleich mit dem Basis-Commit fehlgeschlagen" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "file=$list" >>"$GITHUB_OUTPUT"
+          echo "Geänderte Dateien ($(grep -c . "$list" || true)):"
+          cat "$list"
 
       - name: Prüfbare Teile erkennen
         id: detect
@@ -83,9 +115,24 @@ jobs:
           WORKDIR: ${{ inputs.working-directory }}
           EXCLUDE_PATHS: ${{ inputs.exclude-paths }}
           ECOSYSTEMS: ${{ inputs.ecosystems }}
+          DOCKER_CONTEXT: ${{ inputs.docker-context }}
+          SCOPE: ${{ inputs.scope }}
+          EVENT: ${{ github.event_name }}
+          CHANGED_FILES: ${{ steps.changes.outputs.file }}
+          CHANGE_ERROR: ${{ steps.changes.outputs.error }}
         shell: bash
         run: |
           set -euo pipefail
+
+          # scope: changed (Vorgabe) oder all
+          scope="${SCOPE:-changed}"
+          case "$scope" in
+            changed | all) ;;
+            *)
+              echo "::error::Ungültiger Wert für scope (erlaubt: changed, all)."
+              exit 1
+              ;;
+          esac
 
           # Eingaben (kommen über env, nie per GitHub-Expression im Skript)
           wd="${WORKDIR:-.}"
@@ -144,10 +191,95 @@ jobs:
           fi
 
           tmp="$(mktemp -d)"
-          add() { # kind dir pm [files]
+          add() { # kind dir pm [files] [context] [context_reason]
             jq -nc --arg kind "$1" --arg dir "$2" --arg pm "$3" --arg files "${4:-}" \
-              '{dir: $dir, kind: $kind, pm: $pm} + (if $files != "" then {files: $files} else {} end)' \
+              --arg context "${5:-}" --arg reason "${6:-}" \
+              '{dir: $dir, kind: $kind, pm: $pm}
+                + (if $files != "" then {files: $files} else {} end)
+                + (if $context != "" then {context: $context, context_reason: $reason} else {} end)' \
               >>"$tmp/$1.jsonl"
+          }
+
+          # Docker-Build-Kontext eines Dockerfiles bestimmen (setzt ctx und ctx_reason).
+          # Pfade relativ zur Repo-Wurzel, Arbeitsverzeichnis ist die Repo-Wurzel.
+          docker_context() {
+            local DIR="$1" line instr rest w s c from
+            local -a words args
+            sources=()
+            # Quellen aller COPY/ADD-Anweisungen aus dem Kontext (ohne --from, Variablen, URLs, Heredocs).
+            # Kommentarzeilen fallen wie bei Docker weg, Zeilenfortsetzungen werden zusammengeführt.
+            while IFS= read -r line; do
+              line="${line#"${line%%[![:space:]]*}"}"
+              instr="${line%%[[:space:]]*}"
+              case "${instr^^}" in COPY | ADD) ;; *) continue ;; esac
+              rest="${line#"$instr"}"
+              case "$rest" in *"<<"*) continue ;; esac
+              rest="${rest#"${rest%%[![:space:]]*}"}"
+              case "$rest" in \[*) rest="${rest//[\[\]\",]/ }" ;; esac
+              read -r -a words <<<"$rest"
+              args=()
+              from=0
+              for w in "${words[@]}"; do
+                case "$w" in
+                  --from=*) from=1 ;;
+                  --*) ;;
+                  *) args+=("$w") ;;
+                esac
+              done
+              if [ "$from" -ne 0 ] || [ "${#args[@]}" -lt 2 ]; then
+                continue
+              fi
+              for s in "${args[@]:0:${#args[@]}-1}"; do
+                case "$s" in *'$'* | *://*) continue ;; esac
+                s="${s#/}"
+                s="${s#./}"
+                [ -n "$s" ] && sources+=("$s")
+              done
+            done < <(awk '/^[[:space:]]*#/ { next } { if (sub(/\\[[:space:]]*$/, "")) { buf = buf $0 " "; next } print buf $0; buf = "" } END { if (buf != "") print buf }' "$DIR/Dockerfile")
+
+            case "${DOCKER_CONTEXT:-auto}" in
+              dockerfile)
+                ctx="$DIR"
+                ctx_reason="Eingabe docker-context"
+                ;;
+              repository)
+                ctx="."
+                ctx_reason="Eingabe docker-context"
+                ;;
+              auto)
+                ctx="$DIR"
+                if [ "${#sources[@]}" -eq 0 ]; then
+                  ctx_reason="keine COPY/ADD-Quellen, eigenes Verzeichnis"
+                else
+                  # Vom Verzeichnis des Dockerfiles aufwärts bis zur Repo-Wurzel: das erste Verzeichnis,
+                  # in dem alle Quellen existieren, ist der Kontext.
+                  ctx_reason="Quellen nirgends vollständig gefunden, eigenes Verzeichnis"
+                  c="$DIR"
+                  while :; do
+                    if all_present "$c"; then
+                      ctx="$c"
+                      ctx_reason="COPY/ADD-Quellen dort gefunden"
+                      break
+                    fi
+                    [ "$c" != "." ] || break
+                    c="$(dirname "$c")"
+                  done
+                fi
+                ;;
+              *)
+                echo "::error::Unbekannter Wert für docker-context (erlaubt: auto, dockerfile, repository)."
+                exit 1
+                ;;
+            esac
+            echo "Kontext für $DIR/Dockerfile: $ctx ($ctx_reason)"
+          }
+          # Wildcard-Quellen (etwa package-lock.json*) dürfen leer bleiben und zählen nicht.
+          all_present() {
+            local s
+            for s in "${sources[@]}"; do
+              case "$s" in *'*'* | *'?'*) continue ;; esac
+              [ -e "$1/$s" ] || return 1
+            done
           }
 
           # Verzeichnisse mit Erkennungsmerkmalen: Tiefe drei unter working-directory
@@ -222,7 +354,8 @@ jobs:
             fi
 
             if want docker && [ -f "$d/Dockerfile" ]; then
-              add docker "$d" dockerfile
+              docker_context "$d"
+              add docker "$d" dockerfile "" "$ctx" "$ctx_reason"
             fi
 
             # Compose: Override-Dateien zusammen mit der Basisdatei, nie als eigener Eintrag
@@ -251,33 +384,109 @@ jobs:
             fi
           done
 
-          # Ausgabe: je kind eine Matrix und ein has_<kind>-Flag
-          total=0
-          for k in $all_kinds; do
-            if [ -s "$tmp/$k.jsonl" ]; then
-              matrix="$(jq -sc '{include: .}' "$tmp/$k.jsonl")"
-              has=true
-              total=$((total + $(wc -l <"$tmp/$k.jsonl")))
+          # Auswahl der geprüften Teile (scope). Vollständige Prüfung, wenn nicht pull_request mit scope
+          # 'changed', die Änderungsliste fehlt oder leer ist, oder eine Datei keinem Teil zugeordnet ist.
+          # Zuordnung: Präfix-Vergleich auf Repo-Wurzel-Pfade gegen das Verzeichnis eines Teils, bei Docker
+          # zusätzlich gegen seinen Build-Kontext. Teile an der Repo-Wurzel (Verzeichnis oder Kontext '.')
+          # werden von jeder Datei berührt, machen eine Datei aber nicht zuordenbar: Sonst löste eine
+          # Änderung an Workflows oder Root-Dateien in solchen Repos nie die vollständige Prüfung aus.
+          ev="${EVENT:-}"
+          ev="${ev//[^a-z_]/}"
+          full_reason=""
+          if [ "$scope" = "all" ]; then
+            full_reason="scope: all"
+          elif [ "$ev" != "pull_request" ]; then
+            full_reason="Ereignis ${ev:-unbekannt}, kein Pull Request"
+          elif [ -n "${CHANGE_ERROR:-}" ]; then
+            full_reason="Änderungsliste nicht bestimmbar: ${CHANGE_ERROR//[$'\n\r\`']/ }"
+          elif [ -z "${CHANGED_FILES:-}" ] || [ ! -f "$CHANGED_FILES" ]; then
+            full_reason="Änderungsliste nicht bestimmbar"
+          elif ! grep -q . "$CHANGED_FILES"; then
+            full_reason="Änderungsliste leer"
+          fi
+
+          parts="$tmp/parts.jsonl"
+          for k in node python go docker; do
+            [ ! -s "$tmp/$k.jsonl" ] || cat "$tmp/$k.jsonl"
+          done >"$parts"
+
+          selected="$tmp/selected.json"
+          if [ -n "$full_reason" ]; then
+            jq -sc '[.[] | {kind, dir}]' "$parts" >"$selected"
+          else
+            result="$(jq -nc --rawfile raw "$CHANGED_FILES" --slurpfile parts "$parts" '
+              def paths: [.dir] + (if .context then [.context] else [] end);
+              def hit($f): . as $p | $p == "." or $f == $p or ($f | startswith($p + "/"));
+              ($raw | split("\n") | map(select(length > 0))) as $files
+              | {
+                  unmatched: [$files[] | . as $f
+                    | select([$parts[] | paths[] | select(. != ".") | hit($f)] | any | not)],
+                  selected: [$parts[] | select(. as $part | any($files[]; . as $f | [$part | paths[] | hit($f)] | any))
+                    | {kind, dir}]
+                }')"
+            unmatched_n="$(jq '.unmatched | length' <<<"$result")"
+            if [ "$unmatched_n" -gt 0 ]; then
+              first="$(jq -r '.unmatched[0]' <<<"$result")"
+              first="${first//[$'\n\r\`']/ }"
+              full_reason="Datei \`$first\` keinem Teil zugeordnet"
+              [ "$unmatched_n" -eq 1 ] || full_reason="$full_reason (und $((unmatched_n - 1)) weitere)"
+              jq -sc '[.[] | {kind, dir}]' "$parts" >"$selected"
             else
-              matrix='{"include":[]}'
-              has=false
+              jq -c '.selected' <<<"$result" >"$selected"
             fi
+          fi
+
+          # Ausgabe: je kind eine Matrix (nur ausgewählte Teile) und ein has_<kind>-Flag
+          total=0
+          [ ! -s "$parts" ] || total=$(($(wc -l <"$parts")))
+          if [ -s "$tmp/compose.jsonl" ]; then
+            total=$((total + $(wc -l <"$tmp/compose.jsonl")))
+          fi
+          checked=0
+          for k in node python go docker; do
+            matrix='{"include":[]}'
+            if [ -s "$tmp/$k.jsonl" ]; then
+              matrix="$(jq -sc --slurpfile sel "$selected" \
+                '{include: [.[] | select({kind, dir} as $e | $sel[0] | index([$e]))]}' "$tmp/$k.jsonl")"
+            fi
+            n="$(jq '.include | length' <<<"$matrix")"
+            checked=$((checked + n))
+            has=false
+            [ "$n" -eq 0 ] || has=true
             echo "matrix_$k=$matrix" >>"$out"
             echo "has_$k=$has" >>"$out"
           done
+          # Compose-Dateien prüft der nächste Schritt in diesem Job, unabhängig von scope.
+          compose='[]'
+          [ ! -s "$tmp/compose.jsonl" ] || compose="$(jq -sc '.' "$tmp/compose.jsonl")"
+          echo "compose=$compose" >>"$out"
 
           # Zusammenfassung des Laufs
 
           eco_txt="${wanted# }"
+          parts_n=0
+          [ ! -s "$parts" ] || parts_n=$(($(wc -l <"$parts")))
           {
             echo "### Erkannte Teile"
             echo
             echo "Suchwurzel: \`$wd\` (Tiefe drei) · Ökosysteme: ${eco_txt:-keine} · Ausgeschlossen: ${excludes[*]:-nichts}"
             echo
+            if [ -n "$full_reason" ]; then
+              echo "Auswahl: \`$scope\` · vollständige Prüfung ($full_reason)"
+            else
+              echo "Auswahl: \`$scope\` · nur berührte Teile: $checked von $parts_n geprüft"
+            fi
+            echo
             if [ "$total" -gt 0 ]; then
-              echo "| Ökosystem | Verzeichnis | Paketmanager / Dateien |"
-              echo "|---|---|---|"
-              cat "$tmp"/*.jsonl | jq -rs 'group_by(.kind) | add | .[] | "| \(.kind) | `\(.dir)` | \(.files // .pm) |"'
+              echo "| Ökosystem | Verzeichnis | Paketmanager / Dateien | Build-Kontext | geprüft / übersprungen |"
+              echo "|---|---|---|---|---|"
+              cat "$tmp"/{node,python,go,docker,compose}.jsonl 2>/dev/null | jq -rs --slurpfile sel "$selected" '
+                group_by(.kind) | add | .[]
+                | (if .kind == "compose" then "geprüft (im Job Erkennung)"
+                   elif ({kind, dir} as $e | $sel[0] | index([$e])) then "geprüft"
+                   else "übersprungen (nicht berührt)" end) as $state
+                | (if .context then "`\(.context)` (\(.context_reason))" else "–" end) as $ctx
+                | "| \(.kind) | `\(.dir)` | \(.files // .pm) | \($ctx) | \($state) |"'
             else
               echo "Nichts Prüfbares gefunden."
             fi
@@ -287,7 +496,51 @@ jobs:
             echo "::error::Nichts Prüfbares gefunden: unter '$wd' gibt es bis Tiefe drei kein Node-, Python-, Go-, Docker- oder Compose-Projekt (nach Filter und Ausschlüssen). Ein Check ohne Inhalt würde Automerge freigeben, deshalb schlägt er fehl."
             exit 1
           fi
-          echo "$total Teile erkannt."
+          echo "$total Teile erkannt, $checked in eigenen Jobs zu prüfen."
+          if [ -n "$full_reason" ]; then
+            echo "Vollständige Prüfung: $full_reason"
+          fi
+
+      - name: Compose-Dateien prüfen (ohne Variablen aufzulösen)
+        env:
+          COMPOSE: ${{ steps.detect.outputs.compose }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ "$(jq 'length' <<<"$COMPOSE")" -eq 0 ]; then
+            echo "Keine Compose-Dateien erkannt."
+            exit 0
+          fi
+          {
+            echo
+            echo "### Compose-Prüfung"
+            echo
+            echo "| Verzeichnis | Dateien | docker compose config |"
+            echo "|---|---|---|"
+          } >>"$GITHUB_STEP_SUMMARY"
+          failed=0
+          while IFS= read -r entry; do
+            dir="$(jq -r '.dir' <<<"$entry")"
+            files="$(jq -r '.files' <<<"$entry")"
+            args=()
+            IFS=',' read -r -a compose_files <<<"$files"
+            for f in "${compose_files[@]}"; do
+              args+=(-f "$f")
+            done
+            echo "::group::docker compose config · $dir ($files)"
+            if (cd "$dir" && docker compose "${args[@]}" config --no-interpolate --quiet); then
+              echo "| \`$dir\` | $files | gültig (ohne Interpolation) |" >>"$GITHUB_STEP_SUMMARY"
+            else
+              failed=$((failed + 1))
+              echo "::error file=$dir/${compose_files[0]}::Compose-Datei ungültig: docker compose config schlägt fehl ($files)."
+              echo "| \`$dir\` | $files | **ungültig** |" >>"$GITHUB_STEP_SUMMARY"
+            fi
+            echo "::endgroup::"
+          done < <(jq -c '.[]' <<<"$COMPOSE")
+          if [ "$failed" -gt 0 ]; then
+            echo "::error::$failed Compose-Datei(en) ungültig, siehe Annotationen."
+            exit 1
+          fi
 
   node:
     name: node · ${{ matrix.dir }}
@@ -733,104 +986,12 @@ jobs:
       - name: Setup Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Build-Kontext bestimmen
-        id: context
-        shell: bash
-        env:
-          DIR: ${{ matrix.dir }}
-          DOCKER_CONTEXT: ${{ inputs.docker-context }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-
-          # Quellen aller COPY/ADD-Anweisungen aus dem Kontext (ohne --from, Variablen, URLs, Heredocs).
-          # Kommentarzeilen fallen wie bei Docker weg, Zeilenfortsetzungen werden zusammengeführt.
-          sources=()
-          while IFS= read -r line; do
-            line="${line#"${line%%[![:space:]]*}"}"
-            instr="${line%%[[:space:]]*}"
-            case "${instr^^}" in COPY | ADD) ;; *) continue ;; esac
-            rest="${line#"$instr"}"
-            case "$rest" in *"<<"*) continue ;; esac
-            rest="${rest#"${rest%%[![:space:]]*}"}"
-            case "$rest" in \[*) rest="${rest//[\[\]\",]/ }" ;; esac
-            read -r -a words <<<"$rest"
-            args=()
-            from=0
-            for w in "${words[@]}"; do
-              case "$w" in
-                --from=*) from=1 ;;
-                --*) ;;
-                *) args+=("$w") ;;
-              esac
-            done
-            if [ "$from" -ne 0 ] || [ "${#args[@]}" -lt 2 ]; then
-              continue
-            fi
-            for s in "${args[@]:0:${#args[@]}-1}"; do
-              case "$s" in *'$'* | *://*) continue ;; esac
-              s="${s#/}"
-              s="${s#./}"
-              [ -n "$s" ] && sources+=("$s")
-            done
-          done < <(awk '/^[[:space:]]*#/ { next } { if (sub(/\\[[:space:]]*$/, "")) { buf = buf $0 " "; next } print buf $0; buf = "" } END { if (buf != "") print buf }' "$DIR/Dockerfile")
-
-          # Wildcard-Quellen (etwa package-lock.json*) dürfen leer bleiben und zählen nicht.
-          all_present() {
-            local s
-            for s in "${sources[@]}"; do
-              case "$s" in *'*'* | *'?'*) continue ;; esac
-              [ -e "$1/$s" ] || return 1
-            done
-          }
-
-          case "${DOCKER_CONTEXT:-auto}" in
-            dockerfile)
-              ctx="$DIR"
-              reason="Eingabe docker-context"
-              ;;
-            repository)
-              ctx="."
-              reason="Eingabe docker-context"
-              ;;
-            auto)
-              ctx="$DIR"
-              if [ "${#sources[@]}" -eq 0 ]; then
-                reason="keine COPY/ADD-Quellen, eigenes Verzeichnis"
-              else
-                # Vom Verzeichnis des Dockerfiles aufwärts bis zur Repo-Wurzel: das erste Verzeichnis,
-                # in dem alle Quellen existieren, ist der Kontext.
-                reason="Quellen nirgends vollständig gefunden, eigenes Verzeichnis"
-                c="$DIR"
-                while :; do
-                  if all_present "$c"; then
-                    ctx="$c"
-                    reason="COPY/ADD-Quellen dort gefunden"
-                    break
-                  fi
-                  [ "$c" != "." ] || break
-                  c="$(dirname "$c")"
-                done
-              fi
-              ;;
-            *)
-              echo "::error::Unbekannter Wert für docker-context (erlaubt: auto, dockerfile, repository)."
-              exit 1
-              ;;
-          esac
-
-          echo "Kontext für $DIR/Dockerfile: $ctx ($reason)"
-          {
-            echo "ctx=$ctx"
-            echo "reason=$reason"
-          } >> "$GITHUB_OUTPUT"
-
       - name: Dockerfile bauen (ohne Push)
         shell: bash
         env:
           DIR: ${{ matrix.dir }}
-          CTX: ${{ steps.context.outputs.ctx }}
-          REASON: ${{ steps.context.outputs.reason }}
+          CTX: ${{ matrix.context }}
+          REASON: ${{ matrix.context_reason }}
         run: |
           docker buildx build --output type=cacheonly -f "$DIR/Dockerfile" "$CTX"
           {
@@ -839,42 +1000,4 @@ jobs:
             echo "| Schritt | Ergebnis |"
             echo "|---|---|"
             echo "| docker buildx build | ausgeführt (Kontext $CTX: $REASON; nur Cache, kein Push) |"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  compose:
-    name: compose · ${{ matrix.dir }}
-    needs: detect
-    if: needs.detect.outputs.has_compose == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.detect.outputs.matrix_compose) }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ matrix.dir }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Compose-Datei prüfen (ohne Variablen aufzulösen)
-        env:
-          DIR: ${{ matrix.dir }}
-          FILES: ${{ matrix.files }}
-        run: |
-          args=()
-          IFS=',' read -r -a compose_files <<< "$FILES"
-          for f in "${compose_files[@]}"; do
-            args+=(-f "$f")
-          done
-          docker compose "${args[@]}" config --no-interpolate --quiet
-          {
-            echo "### compose · $DIR"
-            echo
-            echo "| Schritt | Ergebnis |"
-            echo "|---|---|"
-            echo "| docker compose config | ausgeführt ($FILES, ohne Interpolation) |"
           } >> "$GITHUB_STEP_SUMMARY"

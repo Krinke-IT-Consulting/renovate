@@ -1,6 +1,7 @@
 name: Test Build-Check
 
-# Selbsttest: Der Build-Check läuft gegen je ein Beispielprojekt pro Ökosystem.
+# Selbsttest: Der Build-Check läuft gegen je ein Beispielprojekt pro Ökosystem. Der Job `Auswahl` prüft
+# zusätzlich die Auswahl der Teile bei Pull Requests gegen Beispiel-Änderungslisten (tests/build-check/selection).
 # Erwartete Fehlschläge (Negativfälle) lassen sich in einem Reusable-Workflow-Aufruf nicht als Erfolg werten
 # und werden daher einmalig von Hand geprüft (siehe tests/build-check/negative/README.md).
 
@@ -11,11 +12,13 @@ on:
       - .github/workflows/build-check.yml
       - .github/workflows/test-build-check.yml
       - tests/build-check/fixtures/**
+      - tests/build-check/selection/**
   pull_request:
     paths:
       - .github/workflows/build-check.yml
       - .github/workflows/test-build-check.yml
       - tests/build-check/fixtures/**
+      - tests/build-check/selection/**
 
 permissions:
   contents: read
@@ -25,6 +28,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  selection:
+    name: Auswahl
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Selbsttest der Auswahl
+        shell: bash
+        run: bash tests/build-check/selection/run.sh
+
   fixture:
     name: ${{ matrix.fixture }}
     strategy:
