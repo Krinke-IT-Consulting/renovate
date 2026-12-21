@@ -26,7 +26,7 @@
 ## 5. Integration und Veröffentlichung
 
 - [x] 5.1 End-to-End in diesem Repo: ein PR, der nur `dashboard/package.json` ändert, prüft nur den Node-Teil `dashboard` (und betroffene Docker-Teile); ein PR, der eine Workflow-Datei ändert, prüft alles; prüfen: Job-Liste beider Läufe im PR
-- [ ] 5.2 Nach Merge und mit Freigabe des Betreibers: Tag `v1.<n>.0` setzen und `v1` verschieben; prüfen: `git ls-remote --tags origin v1` zeigt den neuen Commit
+- [x] 5.2 Nach Merge und mit Freigabe des Betreibers: Tag `v1.<n>.0` setzen und `v1` verschieben; prüfen: `git ls-remote --tags origin v1` zeigt den neuen Commit
 
 ## Workflow follow-up
 
