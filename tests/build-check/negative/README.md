@@ -10,5 +10,6 @@ werten. Sie werden einmalig auf einem Test-Branch geprüft (OpenSpec-Change `bui
 | `red-test` | Job `node`, Schritt „Tests“: der Test schlägt fehl |
 | `python-syntax` | Job `python`, Schritt „Quellen kompilieren“: `broken.py` hat einen Syntaxfehler |
 | `empty-project` | Job `Erkennung`: „Nichts Prüfbares gefunden“ |
+| `compose-invalid` | Job `Erkennung`, Schritt „Compose-Dateien prüfen“: Annotation an `compose.yaml` (`ports` ist keine Liste) |
 
 Aufruf je Fall: `build-check.yml` mit `working-directory: tests/build-check/negative/<ordner>`.

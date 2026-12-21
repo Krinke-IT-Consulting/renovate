@@ -1,6 +1,6 @@
 # Fortschritt
 
-Stand: 2026-12-20
+Stand: 2026-12-21
 
 ## Umgesetzt
 
@@ -29,6 +29,8 @@ Stand: 2026-12-20
 - Zweite bedingte Host-Regel in `renovate-ce/config.js` für `ghcr.io` (Variable `GHCR_READ_TOKEN`, GitHub-Token nur mit `read:packages`): private Images unter `ghcr.io/krinke-it-consulting` für Digest-Updates, Test `tests/engine-config/host-rules.test.js` im Workflow `validate-renovate.yml`. Offen: Token aus Keeper in Coolify setzen und `renovate-ce` redeployen — Doku: `feature-documentation/renovate-konfiguration.md`, Abschnitt 4, `betrieb-coolify.md`
 
 ## In Arbeit
+
+- Change `build-check-fan-out-reduzieren` (Branch `feat/build-check-fan-out`): Build-Check prüft bei PRs nur berührte Teile (Eingabe `scope`, Rückfall auf alles), Docker-Build-Kontext in der Erkennung, Compose-Prüfung im Job `Erkennung` statt eigener Jobs, Selbsttest der Auswahl (`tests/build-check/selection/run.sh`, lokal grün). PR #59 grün; End-to-End-Test-PR #60 (nur `dashboard/package.json`) prüfte nur `node · dashboard` und `docker · dashboard`. Offen: Merge von #59, danach Tag `v1.<n>.0` und `v1` verschieben nur mit Freigabe des Betreibers (Task 5.2) — Doku: `feature-documentation/build-check.md`, Abschnitt 4.1
 
 - Change `authentik-login` (Change 7 der kit-platform, Tools an Authentik anbinden): Anmeldung von Authelia auf einen Authentik-Outpost im Stack umgestellt (Forward-Auth, Image `ghcr.io/goauthentik/proxy:2026.11.0`). Dashboard fragt den Outpost intern (`/outpost.goauthentik.io/auth/nginx`, Nutzer aus `X-authentik-username`, fail-closed), Authelia (Dienst, Konfiguration, Nutzerskript, Variablen) entfernt, `/webhook` unverändert ohne Login. Stand im Repo (PR offen, nicht gemergt, nicht deployt). Offen für den Betreiber: `AUTHENTIK_OUTPOST_TOKEN` aus Keeper in Coolify setzen, Merge, Deploy, Prüfung, danach Authelia-Volume, alte Variablen und DNS `renovate-auth.krinke-it.cloud` aufräumen — Runbook: `feature-documentation/betrieb-coolify.md`, Abschnitt 10; Spec-Change: `openspec/changes/authentik-login/`
 
