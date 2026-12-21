@@ -516,7 +516,8 @@ Aktueller Stand:
 |---|---|---|
 | `v1.0.0` | `74bdcb5` | Erstveröffentlichung (Merge von PR #2) |
 | `v1.1.0` | `3b4129e` | Kontext-Erkennung für Dockerfiles (Merge von PR #3) |
-| `v1` | `3b4129e` | zeigt auf `v1.1.0` |
+| `v1.2.0` | `943998a` | Bei PRs nur berührte Teile prüfen (`scope`), Docker-Kontext und Compose-Prüfung in der Erkennung (Merge von PR #59, 2026-12-21) |
+| `v1` | `943998a` | zeigt auf `v1.2.0` (vorher `3b4129e` = `v1.1.0`) |
 
 ### 10.2 Ablauf bei Änderungen
 
