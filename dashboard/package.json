@@ -1,5 +1,6 @@
 {
   "name": "krinke-it-update-zentrale",
+  "description": "Status-Dashboard der Renovate-Plattform",
   "version": "0.1.0",
   "private": true,
   "scripts": {
