@@ -52,7 +52,7 @@ run_case() {
   (
     cd "$repo"
     env -i PATH="$PATH" HOME="${HOME:-/tmp}" \
-      WORKDIR=. EXCLUDE_PATHS= ECOSYSTEMS= DOCKER_CONTEXT=auto \
+      WORKDIR=. EXCLUDE_PATHS= ECOSYSTEMS="${ecos:-}" DOCKER_CONTEXT=auto \
       SCOPE="$scope" EVENT="$event" CHANGED_FILES="$changed_file" CHANGE_ERROR="$change_error" \
       GITHUB_OUTPUT="$out" GITHUB_STEP_SUMMARY="$summary" \
       bash "$script"
@@ -181,6 +181,15 @@ run_case "$name" push changed -
 expect_ok
 expect_all
 expect_summary "vollständige Prüfung (Ereignis push, kein Pull Request)"
+
+name=nur-node
+# Fehlende Ökosysteme (leere Zwischendateien) dürfen die Zusammenfassung nicht abbrechen.
+ecos=node run_case "$name" pull_request changed $'web/package-lock.json\n'
+expect_ok
+expect_dirs node "web"
+expect_dirs python ""
+expect_dirs docker ""
+expect_summary "| node | \`plugin\` | npm | – | übersprungen (nicht berührt) |"
 
 name=scope-ungueltig
 run_case "$name" pull_request some $'web/package.json\n'

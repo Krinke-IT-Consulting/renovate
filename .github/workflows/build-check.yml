@@ -480,7 +480,9 @@ jobs:
             if [ "$total" -gt 0 ]; then
               echo "| Ökosystem | Verzeichnis | Paketmanager / Dateien | Build-Kontext | geprüft / übersprungen |"
               echo "|---|---|---|---|---|"
-              cat "$tmp"/{node,python,go,docker,compose}.jsonl 2>/dev/null | jq -rs --slurpfile sel "$selected" '
+              for k in $all_kinds; do
+                [ ! -s "$tmp/$k.jsonl" ] || cat "$tmp/$k.jsonl"
+              done | jq -rs --slurpfile sel "$selected" '
                 group_by(.kind) | add | .[]
                 | (if .kind == "compose" then "geprüft (im Job Erkennung)"
                    elif ({kind, dir} as $e | $sel[0] | index([$e])) then "geprüft"

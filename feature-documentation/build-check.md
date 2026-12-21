@@ -189,7 +189,8 @@ Der Job `Auswahl` im selben Workflow prüft die Auswahl der Teile (Abschnitt 4.1
 `tests/build-check/selection/run.sh` zieht den `run`-Block des Schritts „Prüfbare Teile erkennen“ per `yq` aus
 `build-check.yml` und führt ihn im Beispiel-Monorepo `tests/build-check/selection/repo/` mit vorgegebenen
 Änderungslisten aus (ein Projekt, zwei Projekte, Dockerfile-Verzeichnis, Docker-Wurzel-Kontext, Workflow-Datei,
-gemischt, leere Liste, Diff fehlgeschlagen, Liste fehlt, `scope: all`, Push, ungültiger `scope`, Compose-Liste).
+gemischt, leere Liste, Diff fehlgeschlagen, Liste fehlt, `scope: all`, Push, nur `ecosystems: node`, ungültiger
+`scope`, Compose-Liste).
 Geprüft wird also genau die ausgelieferte Fassung. Lokal: `bash tests/build-check/selection/run.sh` (bash ≥ 4,
 `jq`, `yq` v4). Der Auslöser umfasst zusätzlich `tests/build-check/selection/**`.
 
