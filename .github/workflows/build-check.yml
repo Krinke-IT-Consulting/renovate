@@ -813,7 +813,7 @@ jobs:
           elif [ -f pyproject.toml ]; then
             pyver="$(grep -E '^[[:space:]]*requires-python' pyproject.toml | head -n1 | grep -oE '[0-9]+\.[0-9]+' | head -n1 || true)"
           fi
-          if ! printf '%s' "$pyver" | grep -qE '^[0-9]+(\.[0-9]+){1,2}$'; then
+          if ! [[ $pyver =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
             pyver="3.12"
           fi
           echo "pyver=$pyver" >> "$GITHUB_OUTPUT"
