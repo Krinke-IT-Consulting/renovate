@@ -32,12 +32,10 @@ Renovate CE ein. Ist für ein Repo schon ein Job wartend oder laufend, MUST kein
   Meldung nennt die Anzahl
 
 ### Requirement: Onboarding-PR
-Für ein nicht onboardetes Repo MUST das Dashboard genau einen Onboarding-PR anlegen können. Er
-enthält die `renovate.json` und die Build-Check-Aufrufdatei aus den Vorlagen unter `templates/`
-dieses Repos, Stand Default-Branch. Existiert schon ein offener Onboarding-PR oder eine
-Renovate-Konfiguration, MUST kein zweiter entstehen. Der PR-Text MUST erklären, was der PR bewirkt
-und welche Eingaben des Build-Checks das Repo eventuell braucht. Jede Ausführung MUST als
-RolloutAction mit Status und PR-Link gespeichert werden.
+Für ein nicht onboardetes Repo MUST das Dashboard genau einen Onboarding-PR anlegen können. Existiert
+schon ein offener Onboarding-PR oder eine Renovate-Konfiguration, MUST kein zweiter entstehen. Der
+PR-Text MUST erklären, was der PR bewirkt und welche Eingaben des Build-Checks das Repo eventuell
+braucht. Jede Ausführung MUST als RolloutAction mit Status und PR-Link gespeichert werden.
 
 #### Scenario: Onboarding per Klick
 - **WHEN** der Betreiber für ein nicht onboardetes Repo „Onboarding-PR anlegen“ bestätigt
@@ -52,6 +50,11 @@ RolloutAction mit Status und PR-Link gespeichert werden.
 - **WHEN** die GitHub App im Repo keine Schreibrechte auf Workflows hat
 - **THEN** schlägt die Aktion mit einer verständlichen Meldung fehl, die RolloutAction trägt den
   Fehler, und im Repo bleibt kein halbfertiger Branch zurück
+
+#### Scenario: Inhalt des Onboarding-PR
+- **WHEN** das Dashboard einen Onboarding-PR anlegt
+- **THEN** enthält er die `renovate.json` und die Build-Check-Aufrufdatei aus den Vorlagen unter
+  `templates/` dieses Repos, Stand Default-Branch
 
 ### Requirement: Build-Check nachträglich ausrollen
 Für ein onboardetes Repo mit Build-Check-Status `missing` MUST das Dashboard einen PR anlegen
@@ -80,16 +83,9 @@ NOT automatisch einen PR erhalten.
 
 ### Requirement: PR im Dashboard mergen
 Der Betreiber MUST einen offenen Renovate-PR mit grüner CI im Dashboard mergen können. Unmittelbar
-vor dem Merge MUST das Dashboard live auf der Plattform prüfen:
-- Der PR ist offen.
-- Der Head-Commit ist derselbe wie beim Klick.
-- Die CI dieses Commits ist grün.
-- Der PR ist konfliktfrei.
-
-Ist eine dieser Bedingungen nicht erfüllt, MUST NOT gemergt werden. Die Meldung MUST den Grund
-nennen. Ein PR ohne CI gilt nicht als grün. Branch-Schutzregeln der Plattform MUST das Dashboard
-nicht umgehen. Lehnt die Plattform den Merge ab, MUST die Meldung das sagen. Jeder Merge-Versuch
-MUST im AuditLog stehen, auch ein abgelehnter.
+vor dem Merge MUST das Dashboard live auf der Plattform prüfen: PR offen, Head-Commit wie beim Klick,
+CI dieses Commits grün, PR konfliktfrei. Ist eine Bedingung nicht erfüllt, MUST NOT gemergt werden.
+Jeder Merge-Versuch MUST im AuditLog stehen, auch ein abgelehnter.
 
 #### Scenario: Grüner PR
 - **WHEN** der Betreiber für einen offenen PR mit grüner CI „Mergen“ bestätigt
@@ -108,6 +104,22 @@ MUST im AuditLog stehen, auch ein abgelehnter.
 - **WHEN** der PR Konflikte mit dem Ziel-Branch hat
 - **THEN** wird nicht gemergt, und die Meldung nennt den Konflikt
 
+#### Scenario: Grund bei verweigertem Merge
+- **WHEN** das Dashboard wegen einer nicht erfüllten Bedingung nicht mergt
+- **THEN** nennt die Meldung den Grund
+
+#### Scenario: PR ohne CI
+- **WHEN** ein PR keine CI hat
+- **THEN** gilt er nicht als grün, und es wird nicht gemergt
+
+#### Scenario: Plattform lehnt den Merge ab
+- **WHEN** die Plattform den Merge ablehnt, etwa wegen Branch-Schutzregeln
+- **THEN** sagt die Meldung das, und das Dashboard umgeht die Branch-Schutzregeln nicht
+
+#### Scenario: Abgelehnter Merge-Versuch im AuditLog
+- **WHEN** ein Merge-Versuch abgelehnt wird
+- **THEN** steht er trotzdem im AuditLog
+
 ### Requirement: Merge-Methode wie im Repo erlaubt
 Das Dashboard MUST die Merge-Methode verwenden, die das Repo erlaubt. Bevorzugt wird Squash, dann
 Merge-Commit, dann Rebase. Der Bestätigungsdialog MUST die Methode nennen. Hat sich die erlaubte
@@ -124,17 +136,9 @@ Erlaubt das Repo keine dieser Methoden, MUST NOT gemergt werden.
 
 ### Requirement: Sammel-Merge grüner Patch- und Minor-PRs
 Der Betreiber MUST alle offenen PRs mit Update-Typ Patch oder Minor und grüner CI in einem Schritt
-mergen können. Dabei gilt:
-- Sicherheits-, Major-, Digest- und Lockfile-PRs sind ausgenommen.
-- Je Auslösung werden höchstens 20 PRs gemergt.
-- Der Bestätigungsdialog nennt die Anzahl der PRs und Repos.
-- Jeder PR durchläuft dieselbe Live-Prüfung wie beim Einzel-Merge.
-- Ein PR, der die Prüfung nicht besteht, wird übersprungen, und die übrigen werden weiter
-  verarbeitet.
-- Die Meldung MUST die Zahl der gemergten und der übersprungenen PRs nennen, mit Grund je
-  übersprungenem PR.
-- Der Sammel-Merge MUST einen AuditLog-Eintrag erhalten, dazu jeder einzelne Merge-Versuch einen
-  eigenen.
+mergen können, je Auslösung höchstens 20. Jeder PR durchläuft dieselbe Live-Prüfung wie beim
+Einzel-Merge; ein PR, der sie nicht besteht, wird übersprungen. Der Sammel-Merge MUST einen
+AuditLog-Eintrag erhalten, dazu jeder einzelne Merge-Versuch einen eigenen.
 
 #### Scenario: Gemischte Lage
 - **WHEN** drei grüne Patch-PRs offen sind und einer davon seit der Anzeige einen neuen Commit hat
@@ -143,3 +147,24 @@ mergen können. Dabei gilt:
 #### Scenario: Ausgenommene Typen
 - **WHEN** ein grüner Sicherheits-PR und ein grüner Major-PR offen sind
 - **THEN** erfasst der Sammel-Merge keinen von beiden
+
+#### Scenario: Ausgenommene PR-Arten
+- **WHEN** offene PRs Sicherheits-, Major-, Digest- oder Lockfile-PRs sind
+- **THEN** sind sie vom Sammel-Merge ausgenommen
+
+#### Scenario: Höchstzahl je Auslösung
+- **WHEN** mehr als 20 PRs für den Sammel-Merge in Frage kommen
+- **THEN** werden je Auslösung höchstens 20 gemergt
+
+#### Scenario: Bestätigungsdialog
+- **WHEN** der Betreiber den Sammel-Merge auslöst
+- **THEN** nennt der Bestätigungsdialog die Anzahl der PRs und Repos
+
+#### Scenario: Übersprungener PR
+- **WHEN** ein PR die Live-Prüfung nicht besteht
+- **THEN** wird er übersprungen, und die übrigen werden weiter verarbeitet
+
+#### Scenario: Meldung nach dem Sammel-Merge
+- **WHEN** der Sammel-Merge abgeschlossen ist
+- **THEN** nennt die Meldung die Zahl der gemergten und der übersprungenen PRs, mit Grund je
+  übersprungenem PR

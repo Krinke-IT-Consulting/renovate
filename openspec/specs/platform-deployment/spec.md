@@ -8,11 +8,10 @@ und intern erreichbar sind, woher ihre Konfigurationswerte kommen und wie der St
 ## Requirements
 
 ### Requirement: Ein Stack mit allen Diensten
-Die Plattform MUST als ein einziger Stack betrieben werden. Er enthält Renovate CE, Postgres, den Authentik-Outpost
-und das Dashboard als geschützten Oberflächen-Dienst. Alle Dienste MUST nach einem Neustart des Servers ohne
-Eingriff wieder starten, und jeder Dienst MUST einen Gesundheitszustand melden. Der Outpost MUST seinen Token als
-Laufzeit-Variable aus der Umgebung erhalten und im Stack unter einem eindeutigen Dienstnamen laufen, der im
-geteilten Proxy-Netz nicht mit Diensten anderer Stacks kollidiert.
+Die Plattform MUST als ein einziger Stack betrieben werden. Er enthält Renovate CE, Postgres, den
+Authentik-Outpost und das Dashboard als geschützten Oberflächen-Dienst. Alle Dienste MUST nach einem
+Neustart des Servers ohne Eingriff wieder starten, und jeder Dienst MUST einen Gesundheitszustand
+melden.
 
 #### Scenario: Neustart des Servers
 - **WHEN** der Server neu startet
@@ -21,6 +20,23 @@ geteilten Proxy-Netz nicht mit Diensten anderer Stacks kollidiert.
 #### Scenario: Token fehlt
 - **WHEN** `AUTHENTIK_OUTPOST_TOKEN` nicht gesetzt ist
 - **THEN** startet der Outpost nicht, die Oberfläche bleibt gesperrt, und `/webhook` bleibt erreichbar
+
+#### Scenario: Gesundheitszustand
+- **WHEN** ein Dienst des Stacks läuft
+- **THEN** meldet er einen Gesundheitszustand
+
+### Requirement: Outpost mit Laufzeit-Token und eindeutigem Dienstnamen
+Der Outpost MUST seinen Token als Laufzeit-Variable aus der Umgebung erhalten und im Stack unter
+einem eindeutigen Dienstnamen laufen, der im geteilten Proxy-Netz nicht mit Diensten anderer Stacks
+kollidiert.
+
+#### Scenario: Token aus der Umgebung
+- **WHEN** der Outpost startet
+- **THEN** erhält er seinen Token als Laufzeit-Variable aus der Umgebung
+
+#### Scenario: Dienstname im geteilten Proxy-Netz
+- **WHEN** neben diesem Stack weitere Stacks im geteilten Proxy-Netz laufen
+- **THEN** kollidiert der Dienstname des Outposts nicht mit Diensten anderer Stacks
 
 ### Requirement: Webhook öffentlich, aber geprüft
 Der Pfad `https://renovate.krinke-it.cloud/webhook` MUST ohne Login direkt Renovate CE erreichen.
