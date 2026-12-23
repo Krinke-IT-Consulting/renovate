@@ -4,7 +4,7 @@ import { test } from "@playwright/test";
  * Kein Test, sondern Hilfe beim Gestalten: Bildschirmfotos aller Seiten mit Fixture-Daten nach
  * test-results/screens/. Nur mit SCREENS=1 (npm run e2e:screens), optional SCREENS_PATHS=/repos,/jobs.
  */
-const paths = (process.env.SCREENS_PATHS ?? "/,/repos,/repos/beispiel-firma/kasse,/pull-requests,/jobs,/probleme").split(",");
+const paths = (process.env.SCREENS_PATHS ?? "/,/repos,/repos/beispiel-firma/kasse,/pull-requests,/jobs,/probleme,/agenten").split(",");
 
 test.describe("Bildschirmfotos", () => {
   test.skip(process.env.SCREENS !== "1", "nur mit SCREENS=1");

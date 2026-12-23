@@ -111,6 +111,12 @@ export type ConnectionRef = Pick<
   "externalConnectionId" | "ownerName"
 >;
 
+/**
+ * Ergebnis von `requestChangeRequestRefresh`: `requested` = Häkchen jetzt gesetzt, `already` =
+ * war schon gesetzt (nichts geändert), `unavailable` = der PR-Text enthält das Häkchen nicht.
+ */
+export type ChangeRequestRefreshResult = "requested" | "already" | "unavailable";
+
 /** Vorlagen des Rollouts; der Inhalt liegt im Repo dieser Plattform (Entscheidung 10). */
 export type TemplateName = "renovate-config" | "build-check-caller";
 
@@ -198,6 +204,27 @@ export interface PlatformAdapter {
     repo: RepositoryRef,
     number: number,
     request: MergeRequest,
+  ): Promise<void>;
+  /**
+   * Bittet Renovate, den Update-PR neu aufzubauen: setzt im PR-Text das Rebase-Häkchen von Renovate
+   * (`<!-- rebase-check -->`). Nur offene Update-PRs des Bots mit Head-Branch `renovate/` (sonst
+   * `PlatformRejectedError`); ist das Häkchen schon gesetzt oder fehlt es, bleibt der PR unverändert.
+   * Schreibaufruf (Kontingent-Pause greift). Wirft `PlatformPermissionError` bei fehlenden Rechten.
+   */
+  requestChangeRequestRefresh(
+    conn: ConnectionRef,
+    repo: RepositoryRef,
+    number: number,
+  ): Promise<ChangeRequestRefreshResult>;
+  /**
+   * Schließt einen offenen Update-PR, ohne ihn zu mergen; gleiche Beschränkung auf Head-Branches
+   * `renovate/` wie bei `requestChangeRequestRefresh`. Ein nicht mehr offener PR ergibt
+   * `PlatformRejectedError`.
+   */
+  closeChangeRequest(
+    conn: ConnectionRef,
+    repo: RepositoryRef,
+    number: number,
   ): Promise<void>;
   /** URL des offenen Dependency-Dashboard-Issues des Bots oder null. */
   findDependencyDashboard(

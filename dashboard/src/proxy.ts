@@ -3,8 +3,11 @@ import { getEnvFor } from "@/env";
 import {
   USER_HEADER,
   createSessionChecker,
+  isAgentPath,
+  isOAuthDiscoveryPath,
   isStrippedHeader,
   type SessionChecker,
+  type SessionResult,
 } from "@/lib/session-check";
 
 /**
@@ -14,6 +17,8 @@ import {
  * Läuft ohne matcher auf alles, damit auch statische Dateien nur über den Login erreichbar sind.
  * Eingehende X-authentik-*-, Remote-*- und x-dashboard-user-Header werden entfernt; der Nutzer kommt
  * allein aus der Antwort des Outposts.
+ * Ausnahmen ohne Outpost-Anfrage: GET /api/health, exakt /mcp (Token-Prüfung in der Route, Identitäts-Header
+ * werden trotzdem entfernt, kein Nutzer gesetzt) und die OAuth-Erkennungspfade (404).
  */
 let checker: SessionChecker | undefined;
 let configLogged = false;
@@ -45,15 +50,27 @@ function denied() {
 }
 
 export async function proxy(request: NextRequest) {
-  const active = getChecker();
-  if (!active) return denied();
-
-  const result = await active.check({
-    method: request.method,
-    pathname: request.nextUrl.pathname,
-    search: request.nextUrl.search,
-    headers: request.headers,
-  });
+  // OAuth-Erkennung gibt es nicht (Change agent-mcp-zugang): 404, ohne Outpost-Anfrage und ohne Konfiguration.
+  if (isOAuthDiscoveryPath(request.nextUrl.pathname)) {
+    return new NextResponse("Nicht gefunden", {
+      status: 404,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+  let result: SessionResult;
+  if (isAgentPath(request.nextUrl.pathname)) {
+    // Braucht den Outpost nicht: Ohne Outpost-Konfiguration bleibt /mcp erreichbar, die Route prüft das Token.
+    result = { allow: true, user: null };
+  } else {
+    const active = getChecker();
+    if (!active) return denied();
+    result = await active.check({
+      method: request.method,
+      pathname: request.nextUrl.pathname,
+      search: request.nextUrl.search,
+      headers: request.headers,
+    });
+  }
   if (!result.allow) return denied();
 
   const headers = new Headers(request.headers);

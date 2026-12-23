@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSessionChecker, isStrippedHeader, type SessionRequest } from "./session-check";
+import { createSessionChecker, isAgentPath, isOAuthDiscoveryPath, isStrippedHeader, type SessionRequest } from "./session-check";
 
 const URL_BASE = "http://renovate-authentik-outpost:9000";
 const ENDPOINT = `${URL_BASE}/outpost.goauthentik.io/auth/nginx`;
@@ -219,4 +219,33 @@ describe("createSessionChecker", () => {
     expect((await checker.check({ method: "POST", pathname: "/api/health", headers: bare })).allow).toBe(false);
     expect((await checker.check({ method: "GET", pathname: "/api/health/x", headers: bare })).allow).toBe(false);
   });
+
+  it("lässt exakt /mcp ohne Sitzung und ohne Outpost-Anfrage durch, ohne Nutzer", async () => {
+    const { checker, fetchMock } = setup();
+    const bare = { host: "renovate.example" };
+    for (const method of ["GET", "POST", "DELETE"]) {
+      const r = await checker.check({ method, pathname: "/mcp", headers: new Headers(bare) });
+      expect(r).toEqual({ allow: true, user: null });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sperrt /mcpx, /mcp/ und /pull-requests ohne Sitzung weiterhin", async () => {
+    const { checker, fetchMock } = setup();
+    for (const pathname of ["/mcpx", "/mcp/", "/mcp/x", "/pull-requests"]) {
+      const r = await checker.check({ method: "POST", pathname, headers: new Headers({ host: "renovate.example" }) });
+      expect(r.allow).toBe(false);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("erkennt Agenten- und OAuth-Erkennungspfade genau", () => {
+    expect(isAgentPath("/mcp")).toBe(true);
+    expect(isAgentPath("/mcpx")).toBe(false);
+    expect(isAgentPath("/mcp/")).toBe(false);
+    expect(isOAuthDiscoveryPath("/.well-known/oauth-protected-resource/mcp")).toBe(true);
+    expect(isOAuthDiscoveryPath("/.well-known/oauth-authorization-server")).toBe(true);
+    expect(isOAuthDiscoveryPath("/.well-known/other")).toBe(false);
+  });
+
 });

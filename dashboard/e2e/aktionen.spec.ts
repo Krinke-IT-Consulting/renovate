@@ -195,7 +195,7 @@ test.describe("Onboarding und Rollout", () => {
     await page.goto("/repos/beispiel-firma/legacy-portal");
     await expect(page.getByRole("button", { name: "Lauf starten" })).toHaveCount(0);
     await page.goto("/repos/beispiel-firma/alt-tool");
-    await expect(page.getByRole("region", { name: "Aktionen" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Aktionen", exact: true })).toHaveCount(0);
   });
 
   test("Lagebericht: der Onboarding-Schritt legt den Onboarding-PR an statt zum Repo zu führen", async ({ page }) => {

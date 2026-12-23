@@ -61,7 +61,10 @@ export function createE2eFakeAdapter(): PlatformAdapter {
     getHeadSha: unsupported,
     getRepositoryState: unsupported,
     listUpdatePullRequests: unsupported,
-    getPullRequestState: unsupported,
+    async getPullRequestState(_conn: ConnectionRef, repo: RepositoryRef, number: number) {
+      const pr = await findPullRequest(repo, number);
+      return { state: pr.state, mergedAt: null };
+    },
     getChangeStatus: unsupported,
     findDependencyDashboard: unsupported,
     async findOpenChangeRequest() {
@@ -73,6 +76,11 @@ export function createE2eFakeAdapter(): PlatformAdapter {
       return { number, url: `https://github.com/${repo.fullName}/pull/${number}` };
     },
     async deleteBranch() {},
+    // PR-Aktionen (Neu aufbauen, Schließen): ohne Netz, nur der Zustand in der Datenbank zählt.
+    async requestChangeRequestRefresh() {
+      return "requested" as const;
+    },
+    async closeChangeRequest() {},
     async readTemplate(name) {
       return TEMPLATES[name];
     },

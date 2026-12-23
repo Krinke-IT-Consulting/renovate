@@ -1567,3 +1567,103 @@ describe("Merge: Voraussetzungen, Merge, Methoden", () => {
     });
   });
 });
+
+describe("PR-Aktionen: Neu aufbauen und Schließen", () => {
+  const base = `${API}/repos/${REPO.fullName}`;
+  const N = 9;
+  const url = `${base}/pulls/${N}`;
+  const UNSET = "- [ ] <!-- rebase-check -->If you want to rebase/retry this PR, check this box";
+  const SET = "- [x] <!-- rebase-check -->If you want to rebase/retry this PR, check this box";
+
+  function prBody(over: { body?: string; ref?: string; login?: string; state?: string; merged_at?: string | null }) {
+    return {
+      ...pull({ number: N, ref: over.ref, login: over.login }),
+      body: over.body ?? "",
+      state: over.state ?? "open",
+      merged_at: over.merged_at ?? null,
+    };
+  }
+
+  /** Antwortet auf GET mit dem PR und hält fest, was per PATCH geschrieben wird. */
+  function useServer(pr: ReturnType<typeof prBody>, patchStatus = 200) {
+    const patches: Record<string, unknown>[] = [];
+    server.use(
+      http.get(url, () => HttpResponse.json(pr)),
+      http.patch(url, async ({ request }) => {
+        patches.push((await request.json()) as Record<string, unknown>);
+        return patchStatus === 200 ? HttpResponse.json(pr) : HttpResponse.json({ message: "x" }, { status: patchStatus });
+      }),
+    );
+    return patches;
+  }
+
+  describe("requestChangeRequestRefresh", () => {
+    it("setzt das Häkchen und lässt den übrigen Text unverändert", async () => {
+      const text = `Intro\n\n---\n\n${UNSET}\n\nEnde`;
+      const patches = useServer(prBody({ body: text }));
+      await expect(makeAdapter().requestChangeRequestRefresh(conn, REPO, N)).resolves.toBe("requested");
+      expect(patches).toEqual([{ body: `Intro\n\n---\n\n${SET}\n\nEnde` }]);
+    });
+
+    it("schon gesetzt: kein Schreibaufruf", async () => {
+      const patches = useServer(prBody({ body: SET }));
+      await expect(makeAdapter().requestChangeRequestRefresh(conn, REPO, N)).resolves.toBe("already");
+      expect(patches).toEqual([]);
+    });
+
+    it("Häkchen fehlt im PR-Text: unavailable, kein Schreibaufruf", async () => {
+      const patches = useServer(prBody({ body: "Nur Text ohne Häkchen" }));
+      await expect(makeAdapter().requestChangeRequestRefresh(conn, REPO, N)).resolves.toBe("unavailable");
+      expect(patches).toEqual([]);
+    });
+
+    it("fremder Branch: abgelehnt, kein Schreibaufruf", async () => {
+      const patches = useServer(prBody({ body: UNSET, ref: "feature/x" }));
+      const err = await makeAdapter().requestChangeRequestRefresh(conn, REPO, N).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PlatformRejectedError);
+      expect(patches).toEqual([]);
+    });
+
+    it("renovate/configure und fremder Autor: abgelehnt", async () => {
+      const patches = useServer(prBody({ body: UNSET, ref: "renovate/configure" }));
+      await expect(makeAdapter().requestChangeRequestRefresh(conn, REPO, N)).rejects.toBeInstanceOf(PlatformRejectedError);
+      useServer(prBody({ body: UNSET, login: "someone" }));
+      await expect(makeAdapter().requestChangeRequestRefresh(conn, REPO, N)).rejects.toBeInstanceOf(PlatformRejectedError);
+      expect(patches).toEqual([]);
+    });
+
+    it("nicht mehr offen: abgelehnt", async () => {
+      useServer(prBody({ body: UNSET, state: "closed" }));
+      const err = await makeAdapter().requestChangeRequestRefresh(conn, REPO, N).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PlatformRejectedError);
+      expect((err as PlatformRejectedError).userMessage).toContain("nicht mehr offen");
+    });
+
+    it("403 beim Schreiben: Rechtefehler mit fester Meldung", async () => {
+      useServer(prBody({ body: UNSET }), 403);
+      const err = await makeAdapter().requestChangeRequestRefresh(conn, REPO, N).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PlatformPermissionError);
+      expect((err as PlatformPermissionError).userMessage).toContain("Pull Requests");
+    });
+  });
+
+  describe("closeChangeRequest", () => {
+    it("schließt per PATCH state=closed", async () => {
+      const patches = useServer(prBody({ body: UNSET }));
+      await expect(makeAdapter().closeChangeRequest(conn, REPO, N)).resolves.toBeUndefined();
+      expect(patches).toEqual([{ state: "closed" }]);
+    });
+
+    it("fremder Branch: abgelehnt, kein Schreibaufruf", async () => {
+      const patches = useServer(prBody({ ref: "main-fix" }));
+      await expect(makeAdapter().closeChangeRequest(conn, REPO, N)).rejects.toBeInstanceOf(PlatformRejectedError);
+      expect(patches).toEqual([]);
+    });
+
+    it("bereits gemergt: abgelehnt, kein Schreibaufruf", async () => {
+      const patches = useServer(prBody({ state: "closed", merged_at: "2026-10-03T08:00:00Z" }));
+      await expect(makeAdapter().closeChangeRequest(conn, REPO, N)).rejects.toBeInstanceOf(PlatformRejectedError);
+      expect(patches).toEqual([]);
+    });
+  });
+});

@@ -8,6 +8,13 @@ import { createHash } from "node:crypto";
  */
 
 export const HEALTH_PATH = "/api/health";
+/** Agenten-Endpunkt: statt der Sitzung gilt dort die Token-Prüfung der Route (Change agent-mcp-zugang, Entscheidung 3). */
+export const MCP_PATH = "/mcp";
+/** OAuth-Erkennungspfade (Präfixe): Der Proxy beantwortet sie selbst mit 404, ohne Outpost-Anfrage. */
+export const OAUTH_DISCOVERY_PREFIXES = [
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-authorization-server",
+] as const;
 export const USER_HEADER = "x-dashboard-user";
 /**
  * Endpunkt des Outposts für die Prüfung ohne Umleitung: Ohne gültige Sitzung antwortet er mit 401
@@ -23,6 +30,15 @@ export const OUTPOST_AUTH_PATH = "/outpost.goauthentik.io/auth/nginx";
 export function isStrippedHeader(name: string): boolean {
   const lower = name.toLowerCase();
   return lower.startsWith("x-authentik-") || lower.startsWith("remote-") || lower === USER_HEADER;
+}
+
+/** Exakt `/mcp`: weder `/mcp/` noch `/mcpx` noch Unterpfade. */
+export function isAgentPath(pathname: string): boolean {
+  return pathname === MCP_PATH;
+}
+
+export function isOAuthDiscoveryPath(pathname: string): boolean {
+  return OAUTH_DISCOVERY_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
 export type SessionUser = { user: string; name?: string; email?: string };
@@ -85,6 +101,10 @@ export function createSessionChecker(options: SessionCheckerOptions) {
 
   async function check(req: SessionRequest): Promise<SessionResult> {
     if (req.method === "GET" && req.pathname === HEALTH_PATH) {
+      return { allow: true, user: null };
+    }
+    // Agenten-Endpunkt und OAuth-Erkennung: keine Outpost-Anfrage, kein Nutzer. Das Token prüft die Route.
+    if (isAgentPath(req.pathname) || isOAuthDiscoveryPath(req.pathname)) {
       return { allow: true, user: null };
     }
     const cookie = req.headers.get("cookie");

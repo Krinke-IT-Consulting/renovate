@@ -86,6 +86,7 @@ describe.skipIf(!adminUrl)("runMigrations (Postgres)", () => {
         "select table_name from information_schema.tables where table_schema = 'public' order by 1",
       );
       expect(res.rows.map((r) => r.table_name)).toEqual([
+        "agent_tokens",
         "audit_log",
         "http_cache",
         "platform_connections",
@@ -150,6 +151,21 @@ describe.skipIf(!adminUrl)("runMigrations (Postgres)", () => {
         "insert into rollout_actions (repository_id, kind, triggered_by) values ($1, 'build_check', 'auto')",
         [repoId],
       );
+    });
+  });
+
+  it("lässt für agent_tokens nur die Stufen 0 bis 3 zu", async () => {
+    await withClient(async (c) => {
+      const tenant = await c.query<{ id: string }>("select id from tenants limit 1");
+      const insert = (tier: number, hash: string) =>
+        c.query(
+          "insert into agent_tokens (tenant_id, name, tier, token_hash, token_prefix, created_by) values ($1, 'n', $2, $3, 'abcdefgh', 'test')",
+          [tenant.rows[0]?.id, tier, hash],
+        );
+      for (const tier of [0, 1, 2, 3]) await insert(tier, `h${tier}`);
+      await expect(insert(4, "h4")).rejects.toMatchObject({ code: "23514" });
+      await expect(insert(-1, "hm")).rejects.toMatchObject({ code: "23514" });
+      await expect(insert(0, "h0")).rejects.toMatchObject({ code: "23505" });
     });
   });
 

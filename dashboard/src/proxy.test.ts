@@ -125,6 +125,62 @@ describe("proxy()", () => {
     expect(forwarded(res)["x-dashboard-user"]).toBeUndefined();
   });
 
+  it("lässt /mcp ohne Sitzung durch, ohne den Outpost zu fragen, und entfernt gefälschte Identitäts-Header", async () => {
+    const proxy = await loadProxy();
+    const res = await proxy(
+      req("/mcp", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer test-platzhalter",
+          "x-dashboard-user": "angreifer",
+          "x-authentik-username": "angreifer",
+          "X-authentik-groups": "admin",
+          "remote-user": "angreifer",
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const h = forwarded(res);
+    expect(h["x-dashboard-user"]).toBeUndefined();
+    expect(h["x-authentik-username"]).toBeUndefined();
+    expect(h["x-authentik-groups"]).toBeUndefined();
+    expect(h["remote-user"]).toBeUndefined();
+    expect(h["authorization"]).toBe("Bearer test-platzhalter");
+  });
+
+  it("lässt /mcp auch bei nicht erreichbarem Outpost und fehlender Outpost-URL durch", async () => {
+    vi.stubEnv("AUTHENTIK_OUTPOST_INTERNAL_URL", "");
+    const proxy = await loadProxy();
+    const res = await proxy(req("/mcp", { method: "POST" }));
+    expect(res.status).toBe(200);
+  });
+
+  it.each(["/mcpx", "/mcp/", "/mcp/foo", "/pull-requests", "/MCP"])("sperrt %s ohne Sitzung weiterhin", async (path) => {
+    const proxy = await loadProxy();
+    const res = await proxy(req(path, { method: "POST", headers: { authorization: "Bearer test-platzhalter" } }));
+    expect(res.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-authorization-server/mcp",
+  ])("antwortet auf %s mit 404, ohne den Outpost zu fragen", async (path) => {
+    const proxy = await loadProxy();
+    const res = await proxy(req(path));
+    expect(res.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sperrt andere Pfade unter /.well-known/ weiterhin", async () => {
+    const proxy = await loadProxy();
+    const res = await proxy(req("/.well-known/security.txt"));
+    expect(res.status).toBe(403);
+  });
+
   it("prüft POST /api/health dagegen wie jede andere Anfrage", async () => {
     const proxy = await loadProxy();
     const res = await proxy(req("/api/health", { method: "POST" }));

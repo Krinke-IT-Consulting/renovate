@@ -90,7 +90,7 @@ einer Transaktion unter `pg_advisory_xact_lock` (ein Index kann „nicht abgelau
 | 1 | `trigger_run` | `triggerRepoRunCore` | ändernd |
 | 1 | `rebase_pull_request` | neu, Entscheidung 7 | ändernd |
 | 2 | `merge_pull_request` | `mergePullRequestCore`, nur Patch/Minor | ändernd |
-| 3 | `merge_pull_request` (jeder Typ) | dasselbe Werkzeug, Typprüfung entfällt | einschneidend |
+| 3 | `merge_pull_request` (jeder Typ) | dasselbe Werkzeug, Typprüfung entfällt | ändernd (siehe unten) |
 | 3 | `merge_all_green` | `listBulkMergeCandidates` + `mergeAllGreenCore` | einschneidend |
 | 3 | `close_pull_request` | neu, Entscheidung 7 | einschneidend |
 | 3 | `trigger_all_runs` | `triggerAllRunsCore` | einschneidend |

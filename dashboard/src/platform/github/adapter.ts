@@ -19,6 +19,7 @@ import {
 } from "../renovate-files";
 import type {
   ChangeMergeMethod,
+  ChangeRequestRefreshResult,
   ChangeRequestRef,
   ChangeRequestState,
   ChangeStatus,
@@ -81,6 +82,12 @@ const MERGE_BASE_CHANGED_MESSAGE = "Der Ziel-Branch hat sich gerade geändert; b
 const MERGE_BEHIND_MESSAGE = "Der Branch muss erst aktualisiert werden (Branch-Regel).";
 const MERGE_DRAFT_MESSAGE = "Der PR ist ein Entwurf.";
 const MERGE_METHOD_NOT_ALLOWED_MESSAGE = "Diese Merge-Methode ist im Repo nicht erlaubt.";
+const NOT_OPEN_MESSAGE = "Der Pull Request ist nicht mehr offen.";
+const NOT_UPDATE_PR_MESSAGE =
+  "Das gilt nur für Update-PRs von Renovate (Branch `renovate/…`).";
+/** Renovates Rebase-Häkchen im PR-Text; die Zeile steht als `- [ ] <!-- rebase-check -->…`. */
+const REBASE_UNCHECKED = /\[ \](\s*<!--\s*rebase-check\s*-->)/;
+const REBASE_CHECKED = /\[[xX]\]\s*<!--\s*rebase-check\s*-->/;
 const SAFE_BRANCH = /^[A-Za-z0-9._/-]+$/;
 
 export interface GitHubAdapterOptions {
@@ -623,6 +630,70 @@ export class GitHubAdapter implements PlatformAdapter {
     );
     const hit = pulls.find((p) => p.head.ref === branch);
     return hit ? { number: hit.number, url: hit.html_url } : null;
+  }
+
+  async requestChangeRequestRefresh(
+    conn: ConnectionRef,
+    repo: RepositoryRef,
+    number: number,
+  ): Promise<ChangeRequestRefreshResult> {
+    const pr = await this.readOpenUpdatePull(conn, repo, number);
+    const body = pr.body ?? "";
+    if (REBASE_CHECKED.test(body)) return "already";
+    if (!REBASE_UNCHECKED.test(body)) return "unavailable";
+    const { owner, name } = split(repo.fullName);
+    await this.write(
+      conn.externalConnectionId,
+      "PATCH /repos/{owner}/{repo}/pulls/{pull_number}",
+      {
+        owner,
+        repo: name,
+        pull_number: number,
+        body: body.replace(REBASE_UNCHECKED, (_m, rest: string) => `[x]${rest}`),
+      },
+    );
+    return "requested";
+  }
+
+  async closeChangeRequest(
+    conn: ConnectionRef,
+    repo: RepositoryRef,
+    number: number,
+  ): Promise<void> {
+    await this.readOpenUpdatePull(conn, repo, number);
+    const { owner, name } = split(repo.fullName);
+    await this.write(
+      conn.externalConnectionId,
+      "PATCH /repos/{owner}/{repo}/pulls/{pull_number}",
+      { owner, repo: name, pull_number: number, state: "closed" },
+    );
+  }
+
+  /**
+   * Liest den PR frisch und lässt nur offene Update-PRs des Bots durch (Head-Branch `renovate/`,
+   * nicht `renovate/configure`, Autor ist der Bot der App). Alles andere ist eine Ablehnung.
+   */
+  private async readOpenUpdatePull(
+    conn: ConnectionRef,
+    repo: RepositoryRef,
+    number: number,
+  ): Promise<ApiPull> {
+    const { owner, name } = split(repo.fullName);
+    const pr = await this.get<ApiPull>(
+      conn.externalConnectionId,
+      "GET /repos/{owner}/{repo}/pulls/{pull_number}",
+      { owner, repo: name, pull_number: number },
+    );
+    const ref = pr.head.ref;
+    if (
+      !ref.startsWith(UPDATE_BRANCH_PREFIX) ||
+      (NON_UPDATE_BRANCHES as readonly string[]).includes(ref) ||
+      pr.user?.login !== `${await this.getAppSlug()}[bot]`
+    ) {
+      throw new PlatformRejectedError(NOT_UPDATE_PR_MESSAGE);
+    }
+    if (pr.state !== "open" || pr.merged_at) throw new PlatformRejectedError(NOT_OPEN_MESSAGE);
+    return pr;
   }
 
   async deleteBranch(
