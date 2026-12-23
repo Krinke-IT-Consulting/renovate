@@ -38,14 +38,10 @@ gemergt werden.
 - **THEN** erstellt oder aktualisiert Renovate den passenden PR
 
 ### Requirement: Gruppierung in Patch- und Minor-Gruppe
-Je Repo MUST Renovate nicht-majore Updates in genau zwei Gruppen bündeln:
-- **Patch-Gruppe:** alle Patch-Updates, alle Digest-Updates sowie alle Nicht-Major-Updates von
-  devDependencies
-- **Minor-Gruppe:** alle übrigen Minor-Updates
-
-Major-Updates MUST NOT in die Patch- oder Minor-Gruppe fallen. Sie MUST je Abhängigkeit einen
-eigenen PR erhalten; gehören mehrere Abhängigkeiten zu derselben Paketfamilie (Monorepo, etwa
-`react` und `react-dom`), MUST deren Major-Updates gemeinsam in einem PR erscheinen.
+Je Repo MUST Renovate nicht-majore Updates in genau zwei Gruppen bündeln: eine Patch-Gruppe und eine
+Minor-Gruppe. Major-Updates MUST NOT in diese Gruppen fallen und MUST je Abhängigkeit einen eigenen PR
+erhalten; Major-Updates von Abhängigkeiten derselben Paketfamilie MUST gemeinsam in einem PR
+erscheinen.
 
 #### Scenario: Gemischte Updates in einem Repo
 - **WHEN** ein Repo gleichzeitig zwei Patch-Updates, ein Minor-Update einer Laufzeit-Abhängigkeit,
@@ -58,6 +54,17 @@ eigenen PR erhalten; gehören mehrere Abhängigkeiten zu derselben Paketfamilie 
 - **WHEN** für `react` und `react-dom` gleichzeitig eine neue Major-Version erscheint
 - **THEN** erscheinen beide als ein gemeinsames Update im Dependency Dashboard und nach der
   Freigabe in genau einem PR
+
+#### Scenario: Zusammensetzung der Gruppen
+- **WHEN** Renovate nicht-majore Updates bündelt
+- **THEN** enthält die Patch-Gruppe alle Patch-Updates, alle Digest-Updates sowie alle
+  Nicht-Major-Updates von devDependencies
+- **AND** die Minor-Gruppe alle übrigen Minor-Updates
+
+#### Scenario: Paketfamilie
+- **WHEN** mehrere Abhängigkeiten zu derselben Paketfamilie gehören (Monorepo, etwa `react` und
+  `react-dom`)
+- **THEN** erscheinen deren Major-Updates gemeinsam in einem PR
 
 ### Requirement: Automerge nur für die Patch-Gruppe bei grünem Build
 Nur PRs der Patch-Gruppe MUST automatisch gemergt werden, und nur, wenn alle Status-Checks des
