@@ -35,13 +35,13 @@
 
 ## 5. Rollout (Betreiber, nur mit ausdrücklicher Freigabe)
 
-- [ ] 5.1 `AUTHENTIK_OUTPOST_TOKEN` aus Keeper (Record `platform/authentik-outpost-ext-renovate`, Feld `password`) als
+- [x] 5.1 `AUTHENTIK_OUTPOST_TOKEN` aus Keeper (Record `platform/authentik-outpost-ext-renovate`, Feld `password`) als
   Laufzeit-Variable in Coolify setzen und in `.env.production` führen; in `dashboard/.env.local`
   `AUTHELIA_INTERNAL_URL` durch `AUTHENTIK_OUTPOST_INTERNAL_URL` ersetzen.
-- [ ] 5.2 PR mergen, deployen (Freigabe), prüfen (`betrieb-coolify.md`, Abschnitt 10): Login über
+- [x] 5.2 PR mergen, deployen (Freigabe), prüfen (`betrieb-coolify.md`, Abschnitt 10): Login über
   `login.krinke-it.cloud` mit MFA, `/webhook` ohne Login erreichbar (POST ohne Signatur: 401 von CE), Dashboard zeigt
   den Nutzer, Direktaufruf mit gefälschtem Header: 403.
-- [ ] 5.3 Aufräumen nach erfolgreicher Prüfung: Coolify-Variablen `AUTHELIA_*` löschen, Zeilen in `.env.production`
+- [x] 5.3 Aufräumen nach erfolgreicher Prüfung: Coolify-Variablen `AUTHELIA_*` löschen, Zeilen in `.env.production`
   entfernen, Volume `authelia-data` auf `gentle-goose` entfernen.
-- [ ] 5.4 DNS: A-Record `renovate-auth.krinke-it.cloud` löschen (manuell; nichts wird automatisch gelöscht).
-- [ ] 5.5 Change archivieren (`/opsx:archive`), wenn der Rollout abgeschlossen ist.
+- [x] 5.4 DNS: A-Record `renovate-auth.krinke-it.cloud` löschen (manuell; nichts wird automatisch gelöscht).
+- [x] 5.5 Change archivieren (`/opsx:archive`), wenn der Rollout abgeschlossen ist.
