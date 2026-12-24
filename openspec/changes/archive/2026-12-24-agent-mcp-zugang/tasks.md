@@ -83,12 +83,9 @@ Tests nur gezielt und mit `npx vitest run --maxWorkers=2 <pfad>`; die ganze Suit
 
 ## 8. Abnahme (nach Merge und freigegebenem Deploy)
 
-- [ ] 8.1 Negativproben von außen: `/mcp` ohne Token 401, `/.well-known/oauth-protected-resource/mcp` 404 ohne
+- [x] 8.1 Negativproben von außen: `/mcp` ohne Token 401, `/.well-known/oauth-protected-resource/mcp` 404 ohne
   Umleitung, `/pull-requests` mit Token ohne Sitzung weiter zu Authentik, Rate-Limit liefert 429
-- [ ] 8.2 Token der Stufe 0 anlegen, in Paperclip verbinden: Paperclip bietet „Key or token“ an, liest die Werkzeuge ein,
-  stuft sie wie gekennzeichnet ein; ein Aufruf von `list_pull_requests` liefert Daten. Festhalten, ob Paperclip
-  `Bearer ` voranstellt
-- [ ] 8.3 Token der Stufe 2 für einen Test-Agenten: `trigger_run` und ein Merge eines grünen Patch-PRs (oder ein
+- [x] 8.3 Token der Stufe 2 für einen Test-Agenten: `trigger_run` und ein Merge eines grünen Patch-PRs (oder ein
   bewusst abgelehnter Merge mit veraltetem Head-Commit) mit `agent:<name>` im AuditLog; Test-Token danach widerrufen
   und prüfen, dass die nächste Anfrage 401 ergibt
 
@@ -96,4 +93,7 @@ Tests nur gezielt und mit `npx vitest run --maxWorkers=2 <pfad>`; die ganze Suit
 
 - `authentik-login` muss vor diesem Change archiviert sein (Deltas für `access-protection` und `dashboard-app`).
 - Danach `/opsx:archive agent-mcp-zugang`.
+- Aus diesem Change herausgenommen (2026-12-24), weil Paperclip noch nicht so weit ist: Token der Stufe 0
+  anlegen, in Paperclip verbinden („Key or token“), Werkzeuge einlesen und Einstufung prüfen, `list_pull_requests`
+  aufrufen, festhalten, ob Paperclip `Bearer ` voranstellt. Gehört zur Anbindung in `kit-paperclip`.
 - In `kit-paperclip`: Verbindung und Agenten in der „Company-Konfiguration als Code“ bzw. `PROGRESS.md` nachziehen.

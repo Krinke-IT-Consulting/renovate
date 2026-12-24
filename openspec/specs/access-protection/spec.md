@@ -8,10 +8,10 @@ Faktor hinein, und der geschützte Dienst erfährt verlässlich, wer angemeldet 
 ## Requirements
 
 ### Requirement: Login mit zwei Faktoren vor der Oberfläche
-Jeder Aufruf von `https://renovate.krinke-it.cloud` außer `/webhook` und den Pfaden unter
-`/outpost.goauthentik.io/` MUST eine Anmeldung bei Authentik unter `https://login.krinke-it.cloud` verlangen.
-Passwort und zweiter Faktor MUST die Plattform (Authentik) erzwingen; die Oberfläche selbst kennt keine Passwörter.
-Zugriff MUST nur Mitglieder der Authentik-Gruppe `admin` erhalten.
+Jeder Aufruf von `https://renovate.krinke-it.cloud` außerhalb der Ausnahmen MUST eine Anmeldung bei Authentik unter
+`https://login.krinke-it.cloud` verlangen. Passwort und zweiter Faktor MUST Authentik erzwingen; die Oberfläche selbst
+kennt keine Passwörter. Zugriff MUST nur Mitglieder der Authentik-Gruppe `admin` erhalten.
+
 
 #### Scenario: Aufruf ohne Sitzung
 - **WHEN** jemand ohne Sitzung `https://renovate.krinke-it.cloud/` aufruft
@@ -24,6 +24,15 @@ Zugriff MUST nur Mitglieder der Authentik-Gruppe `admin` erhalten.
 #### Scenario: Konto ohne Berechtigung
 - **WHEN** sich ein Authentik-Konto ohne Mitgliedschaft in der Gruppe `admin` anmeldet
 - **THEN** erhält es keinen Zugriff auf die Oberfläche
+
+#### Scenario: Ausnahmen vom Login
+- **WHEN** `/webhook`, ein Pfad unter `/outpost.goauthentik.io/`, der Agenten-Endpunkt `/mcp` oder ein
+  OAuth-Erkennungspfad unter `/.well-known/` aufgerufen wird
+- **THEN** verlangt Traefik keine Anmeldung bei Authentik; `/mcp` schützt stattdessen das Agenten-Token
+
+#### Scenario: Agent ruft den Endpunkt auf
+- **WHEN** ein Agent `https://renovate.krinke-it.cloud/mcp` ohne Authentik-Sitzung aufruft
+- **THEN** wird er nicht zur Anmeldeseite umgeleitet; ohne gültiges Token antwortet das Dashboard mit 401
 
 ### Requirement: Standardmäßig verweigern
 Der Zugriff auf die Oberfläche MUST verweigert werden, den Authentik nicht ausdrücklich erlaubt. Erlaubt ist nur der

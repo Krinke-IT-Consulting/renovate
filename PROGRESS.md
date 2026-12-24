@@ -1,6 +1,6 @@
 # Fortschritt
 
-Stand: 2026-12-23
+Stand: 2026-12-24
 
 ## Umgesetzt
 
@@ -31,9 +31,11 @@ Stand: 2026-12-23
 - Zweite bedingte Host-Regel in `renovate-ce/config.js` für `ghcr.io` (Variable `GHCR_READ_TOKEN`, GitHub-Token nur mit `read:packages`): private Images unter `ghcr.io/krinke-it-consulting` für Digest-Updates, Test `tests/engine-config/host-rules.test.js` im Workflow `validate-renovate.yml`. Offen: Token aus Keeper in Coolify setzen und `renovate-ce` redeployen — Doku: `feature-documentation/renovate-konfiguration.md`, Abschnitt 4, `betrieb-coolify.md`
 - Change `authentik-login` (Change 7 der kit-platform, PR #57, deployt; archiviert am 2026-12-23 unter `openspec/changes/archive/2026-12-23-authentik-login/`, Specs `access-protection`, `dashboard-app`, `platform-deployment` übernommen): Anmeldung über einen Authentik-Outpost im Stack (Forward-Auth) statt Authelia. Dashboard fragt den Outpost intern (`/outpost.goauthentik.io/auth/nginx`, Nutzer aus `X-authentik-username`, fail-closed), `/webhook` ohne Login. Geprüft am 2026-12-23: `/` leitet auf `login.krinke-it.cloud`, `POST /webhook` ohne Signatur gibt 401 von CE. Aufgeräumt: `AUTHELIA_*`- und `SERVICE_*_RENOVATE_AUTHELIA`-Variablen und Speicher `authelia-data` in Coolify, Zeilen in `.env.production`, DNS `renovate-auth.krinke-it.cloud`. Docker-Volume `utrtlderfy0akaeeesjptdmd_authelia-data` auf `gentle-goose` am 2026-12-23 per SSH entfernt (an keinen Container gebunden) — Runbook: `feature-documentation/betrieb-coolify.md`, Abschnitt 10
 
+- Change `agent-mcp-zugang` (Renovate für Agenten, z. B. aus Paperclip; PR #65, deployt am 2026-12-24; archiviert am 2026-12-24 unter `openspec/changes/archive/2026-12-24-agent-mcp-zugang/`, neue Spec `agent-access`, geändert `access-protection`, `dashboard-actions`, `dashboard-app`, `platform-deployment`): MCP-Endpunkt `/mcp` im Dashboard (Streamable HTTP, zustandslos, nur Token, Stufen 0 bis 3, 15 Werkzeuge, Batches abgelehnt), Seite „Agenten-Zugänge“ unter `/agenten` (Token nur einmal sichtbar, gespeichert nur Hash), Aktionen „Neu aufbauen“ und „Schließen“ in Oberfläche und als Werkzeug, Traefik-Router `renovate-mcp` mit Rate-Limit (60/min, Burst 20) an Authentik vorbei. Abnahme am 2026-12-24 in Produktion mit dem MCP-SDK-Client: Negativproben (401, OAuth-Pfade 404, 429), Lesen mit Stufe 0, Stufengrenzen, Zugang Stufe 2 über `/agenten` angelegt, `trigger_run` und abgelehnter Merge mit veraltetem Head als `agent:abnahme-test-agent` im AuditLog, nach Widerruf 401; alle Test-Zugänge widerrufen — Doku: `feature-documentation/agent-mcp.md`, `dashboard/pr-aktionen.md`, `betrieb-coolify.md` Abschnitt 11
+
 ## In Arbeit
 
-- Change `agent-mcp-zugang` (Renovate für Agenten, z. B. aus Paperclip): Tasks 1 bis 7 umgesetzt, nicht deployt. MCP-Endpunkt `/mcp` im Dashboard (Streamable HTTP, zustandslos, nur Token, Stufen 0 bis 3, 15 Werkzeuge, Batches abgelehnt), Seite „Agenten-Zugänge“ unter `/agenten` (Token nur einmal sichtbar, gespeichert nur Hash), neue Aktionen „Neu aufbauen“ und „Schließen“ in Oberfläche und als Werkzeug, Traefik-Router `renovate-mcp` mit Rate-Limit an Authentik vorbei. Geprüft: Vitest 593/593 gegen Postgres, Build, Playwright der betroffenen Dateien; Sicherheitsreview ohne kritischen Befund (Batch-Befund behoben). Offen: Merge, Deploy mit Freigabe, Abnahme 8.1 bis 8.3 mit Paperclip — Doku: `feature-documentation/agent-mcp.md`, `dashboard/pr-aktionen.md`, `betrieb-coolify.md` Abschnitt 11
+- Paperclip-Anbindung an `/mcp` (aus `agent-mcp-zugang` herausgenommen, Task 8.2): Token der Stufe 0 in Paperclip verbinden, Werkzeuge und Einstufung prüfen, festhalten, ob Paperclip `Bearer ` voranstellt; Verbindung und Agenten in `kit-paperclip` nachziehen. Beobachten: Verbindet Paperclip je Aufruf neu, greift das Rate-Limit schon nach etwa fünf schnellen Aufrufen
 
 ## Ausstehend
 
