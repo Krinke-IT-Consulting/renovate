@@ -4,6 +4,7 @@ export const navItems = [
   { href: "/pull-requests", label: "Pull Requests" },
   { href: "/jobs", label: "Jobs" },
   { href: "/probleme", label: "Probleme" },
+  { href: "/agenten", label: "Agenten" },
 ] as const;
 
 // Abmeldung am Outpost (Pfad wird von Traefik an den Outpost geroutet, design.md, Entscheidung 5):

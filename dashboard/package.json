@@ -17,6 +17,7 @@
   "dependencies": {
     "@fontsource/inter": "5.3.2",
     "@fontsource/montserrat": "5.3.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@octokit/app": "16.1.5",
     "@tanstack/react-table": "8.21.3",
     "class-variance-authority": "^0.7.1",

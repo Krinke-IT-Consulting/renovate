@@ -175,6 +175,12 @@ class FakeAdapter implements PlatformAdapter {
     return pr;
   }
   async deleteBranch() {}
+  async requestChangeRequestRefresh(): Promise<never> {
+    throw new Error("nicht vorgesehen");
+  }
+  async closeChangeRequest(): Promise<never> {
+    throw new Error("nicht vorgesehen");
+  }
   // Merge-Methoden: nicht Gegenstand des Abgleichs (nur `mergeMethods` an den Repos).
   async getMergeReadiness(): Promise<never> {
     throw new Error("nicht vorgesehen");

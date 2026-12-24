@@ -33,7 +33,7 @@ Stand: 2026-12-23
 
 ## In Arbeit
 
-- derzeit nichts
+- Change `agent-mcp-zugang` (Renovate für Agenten, z. B. aus Paperclip): Tasks 1 bis 7 umgesetzt, nicht deployt. MCP-Endpunkt `/mcp` im Dashboard (Streamable HTTP, zustandslos, nur Token, Stufen 0 bis 3, 15 Werkzeuge, Batches abgelehnt), Seite „Agenten-Zugänge“ unter `/agenten` (Token nur einmal sichtbar, gespeichert nur Hash), neue Aktionen „Neu aufbauen“ und „Schließen“ in Oberfläche und als Werkzeug, Traefik-Router `renovate-mcp` mit Rate-Limit an Authentik vorbei. Geprüft: Vitest 593/593 gegen Postgres, Build, Playwright der betroffenen Dateien; Sicherheitsreview ohne kritischen Befund (Batch-Befund behoben). Offen: Merge, Deploy mit Freigabe, Abnahme 8.1 bis 8.3 mit Paperclip — Doku: `feature-documentation/agent-mcp.md`, `dashboard/pr-aktionen.md`, `betrieb-coolify.md` Abschnitt 11
 
 ## Ausstehend
 

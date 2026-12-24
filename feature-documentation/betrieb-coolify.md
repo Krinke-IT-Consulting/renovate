@@ -80,6 +80,7 @@ früheren Authelia) wird nicht mehr gebraucht (DNS-Eintrag aufräumen: Abschnitt
 |---|---|---|---|
 | `https://renovate.krinke-it.cloud/webhook` (exakt, Port 8080) | `renovate-ce` | nein (Signatur mit Webhook-Secret) | Eigene Labels: Router `renovate-webhook`, Regel `Host && Path(/webhook)`, Priorität 100, **ohne** Middleware. **Keine Coolify-Domain** – Coolify würde bei einer Domain mit Pfad den Pfad abschneiden und `/webhook/api/...` an CE durchreichen. |
 | `https://renovate.krinke-it.cloud/outpost.goauthentik.io/` (Port 9000) | `renovate-authentik-outpost` | nein (Pfade des Outposts: Callback der Anmeldung, `start`, `sign_out`) | Eigene Labels: Router `renovate-outpost`, Regel `Host && PathPrefix`, Priorität 100, ohne Middleware (sonst Schleife). Nur https. |
+| `https://renovate.krinke-it.cloud/mcp` (exakt) sowie `/.well-known/oauth-protected-resource…` und `/.well-known/oauth-authorization-server…` (Port 3000) | `renovate-dashboard` | nein bei Traefik; das Dashboard prüft das Agenten-Token (sonst 401) | Eigene Labels: Router `renovate-mcp`, Regel `Host && (Path(/mcp) \|\| PathPrefix(…) \|\| PathPrefix(…))`, Priorität 100, nur https, Middleware `renovate-mcp-ratelimit@docker`, Dienst `renovate-dashboard`. Siehe Abschnitt 11. |
 | `https://renovate.krinke-it.cloud/` und alle anderen Pfade (auch `/api/...` und `/webhook/...`) | `renovate-dashboard` (Port 3000) | ja (Authentik, MFA nach Flow der Plattform, Gruppe `admin`) | Eigene Labels: Router `renovate-dashboard` (https, Middleware `renovate-authentik@docker`) und Router `renovate-dashboard-http` (Redirect auf https). Priorität 1. `GET /api/health` ist nur intern für den Healthcheck gedacht. |
 | Job-, System- und Reporting-API von `renovate-ce` | `renovate-ce` | – | Kein Router. Nur im Stack-Netz erreichbar; das Dashboard nutzt sie mit `MEND_RNV_API_SERVER_SECRET`. |
 | Postgres (Port 5432) | `postgres` | – | Kein Router, kein veröffentlichter Port. Nur im Stack-Netz erreichbar. |
@@ -423,3 +424,50 @@ Deploy stellt Authelia wieder her; das Volume `authelia-data` darf deshalb erst 
 
 **Notweg bei Authentik-Ausfall:** siehe Abschnitt 3 („Ausfall von Authentik"). Renovate CE und der Webhook laufen
 weiter, die Oberfläche ist für die Dauer des Ausfalls gesperrt.
+
+## 11. MCP-Zugang für Agenten (Change `agent-mcp-zugang`)
+
+Quelle: `openspec/changes/agent-mcp-zugang/design.md`, Entscheidung 9. Der Rollout braucht eine ausdrückliche
+Freigabe des Betreibers; ein Agent bereitet nur vor.
+
+**Router `renovate-mcp`** (Labels am Dienst `renovate-dashboard`, `deploy/docker-compose.yaml`):
+
+- Regel: `Host(renovate.krinke-it.cloud) && (Path(/mcp) || PathPrefix(/.well-known/oauth-protected-resource) ||
+  PathPrefix(/.well-known/oauth-authorization-server))`, Priorität 100, Entrypoint `https`, TLS mit Certresolver
+  `letsencrypt`, Dienst `renovate-dashboard` (derselbe Port 3000).
+- **Keine Forward-Auth-Middleware.** Die Anmeldung der Agenten ist das Token (`Authorization`-Header); die Route
+  `/mcp` im Dashboard prüft es vor jeder weiteren Arbeit und antwortet ohne gültiges Token mit 401. Die
+  OAuth-Erkennungspfade beantwortet das Dashboard mit 404.
+- `Path(/mcp)` ist exakt. `/mcpx`, `/mcp/…` und alle anderen Pfade fallen auf den Router `renovate-dashboard`
+  (Priorität 1) und liegen weiter hinter Authentik. Der Router `renovate-dashboard` trägt unverändert die
+  Middleware `renovate-authentik@docker`.
+- Kein http-Router: Anfragen auf http landen beim Catch-all-Redirect des Dashboards (`renovate-dashboard-http`).
+
+**Rate-Limit** (Middleware `renovate-mcp-ratelimit`, am selben Dienst definiert): `average=60`, `period=1m`,
+`burst=20`, also 60 Anfragen je Minute und Quelladresse mit einem Burst von 20. Traefik antwortet darüber mit 429.
+Die Quelladresse ist die Adresse der Verbindung zu Traefik; steht künftig ein Proxy davor, muss `ipStrategy` gesetzt
+werden, sonst teilen sich alle Clients ein Limit. Startwert; nach den ersten Wochen anhand der Traefik-Logs
+nachstellen (offene Frage in `design.md`). Wert und Schutz (256 Bit Token, Hash-Speicherung, Stufen) ergänzen
+einander, das Limit ersetzt sie nicht.
+
+**Prüfschritte nach dem Deploy** (nur mit Freigabe; kein Token-Wert in Chat, Log oder Bericht):
+
+1. Router in Traefik/Coolify vorhanden, Zertifikat gültig, Dashboard und `renovate-ce` gesund.
+2. `curl -i -X POST https://renovate.krinke-it.cloud/mcp` ohne Token: **401** mit `WWW-Authenticate: Bearer`,
+   **keine** Umleitung zum Login (302).
+3. `curl -i https://renovate.krinke-it.cloud/mcpx` ohne Sitzung: 302 auf `login.krinke-it.cloud` (Authentik).
+4. `curl -i https://renovate.krinke-it.cloud/` und `/api/jobs` ohne Sitzung: weiter 302 auf Authentik.
+5. `curl -i https://renovate.krinke-it.cloud/.well-known/oauth-protected-resource`: 404 vom Dashboard, nicht 302.
+6. `GET /mcp` ohne und mit Token: 405 bzw. 401, nie Daten.
+7. Rate-Limit: wiederholte `POST /mcp` ohne Token (mehr als 80 in einer Minute) liefern ab dann 429.
+8. Mit einem Token der Stufe 0 (Token über `/agenten` angelegt) `tools/list` aufrufen: nur lesende Werkzeuge.
+   Den Token-Wert dafür aus der Zwischenablage oder Umgebungsvariable lesen, nie als Klartext in die Kommandozeile
+   eines protokollierten Verlaufs schreiben.
+
+**Rückweg:**
+
+1. **Sofort:** alle Agenten-Tokens auf `/agenten` widerrufen. Das wirkt ohne Deploy, `/mcp` antwortet danach nur
+   noch 401.
+2. **Pfad schließen:** in `deploy/docker-compose.yaml` die Labels `renovate-mcp` und `renovate-mcp-ratelimit`
+   entfernen und den Stack neu deployen (mit Freigabe). `/mcp` fällt dann auf den Dashboard-Router hinter Authentik.
+3. Die Tabelle `agent_tokens` darf bleiben (rein additiv).

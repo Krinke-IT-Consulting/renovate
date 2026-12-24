@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { GitMergeIcon, TriangleAlertIcon } from "lucide-react";
 import { MergeAction } from "@/components/actions/merge-action";
+import { ClosePullRequestAction, RebaseAction } from "@/components/actions/pull-request-actions";
 import { DataTable, type ColumnMeta } from "@/components/data/data-table";
 import { ExternalLink } from "@/components/data/external-link";
 import { StatusBadge, StatusText } from "@/components/status/status";
@@ -45,6 +46,17 @@ function MergeCell({ row, wide = false }: { row: PullRequestRow; wide?: boolean 
   const target = mergeTargetOf(row);
   if (!target) return null;
   return <MergeAction target={target} repoFullName={row.repoFullName} prNumber={row.number} wide={wide} />;
+}
+
+/** "Neu aufbauen" und "Schließen" gelten für jeden offenen Update-PR, unabhängig von der CI. */
+function PrActions({ row, wide = false }: { row: PullRequestRow; wide?: boolean }) {
+  const props = { pullRequestId: row.id, repoFullName: row.repoFullName, prNumber: row.number, wide };
+  return (
+    <>
+      <RebaseAction {...props} />
+      <ClosePullRequestAction {...props} />
+    </>
+  );
 }
 
 function Age({ row, now }: { row: PullRequestRow; now: Date }) {
@@ -129,7 +141,7 @@ export function PullRequestTable({
         id: "automerge",
         header: "Automerge",
         enableSorting: false,
-        meta: { className: "hidden lg:table-cell" } satisfies ColumnMeta,
+        meta: { className: "hidden xl:table-cell" } satisfies ColumnMeta,
         cell: ({ row }) => (row.original.automerge ? <Automerge /> : null),
       },
       {
@@ -153,8 +165,9 @@ export function PullRequestTable({
         meta: { align: "right" } satisfies ColumnMeta,
         // Rechtsbündig: der Knopf steht am Zeilenende (ConfirmAction ist flex-col, items-start).
         cell: ({ row }) => (
-          <div className="flex justify-end">
+          <div className="flex items-start justify-end gap-2">
             <MergeCell row={row.original} />
+            <PrActions row={row.original} />
           </div>
         ),
       },
@@ -185,11 +198,12 @@ export function PullRequestTable({
               {showRepo ? <span className="text-sm break-all text-ink-soft">{r.repoFullName}</span> : <span />}
               <Age row={r} now={at} />
             </div>
-            {mergeTargetOf(r) ? (
-              <div className="pt-1">
-                <MergeCell row={r} wide />
+            <div className="flex flex-col gap-2 pt-1">
+              {mergeTargetOf(r) ? <MergeCell row={r} wide /> : null}
+              <div className="grid grid-cols-2 gap-2">
+                <PrActions row={r} wide />
               </div>
-            ) : null}
+            </div>
           </div>
         );
       }}

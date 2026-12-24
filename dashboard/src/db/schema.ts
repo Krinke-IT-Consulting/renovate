@@ -2,11 +2,13 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -282,6 +284,38 @@ export const auditLog = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("audit_log_created_at_idx").on(t.createdAt)],
+);
+
+/**
+ * Zugangs-Tokens für den MCP-Endpunkt (Change agent-mcp-zugang, design.md Entscheidung 4).
+ * Der Klartext wird nie gespeichert: nur der SHA-256 (hex) des ganzen Werts und die ersten
+ * 8 Zeichen nach dem Präfix zur Wiedererkennung.
+ */
+export const agentTokens = pgTable(
+  "agent_tokens",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    /** Stufe 0 lesen, 1 anstoßen, 2 mergen, 3 eingreifen. */
+    tier: smallint("tier").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    tokenPrefix: text("token_prefix").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    /** null = unbegrenzt gültig. */
+    expiresAt: ts("expires_at"),
+    revokedAt: ts("revoked_at"),
+    revokedBy: text("revoked_by"),
+    lastUsedAt: ts("last_used_at"),
+  },
+  (t) => [
+    uniqueIndex("agent_tokens_token_hash_key").on(t.tokenHash),
+    index("agent_tokens_tenant_id_idx").on(t.tenantId),
+    check("agent_tokens_tier_check", sql`${t.tier} between 0 and 3`),
+  ],
 );
 
 /** Abgleich-Stempel: je Quelle ("github", "ce") letzter Erfolg und letzter Fehler. */
