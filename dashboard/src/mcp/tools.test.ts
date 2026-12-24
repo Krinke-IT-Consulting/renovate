@@ -277,7 +277,7 @@ describe.skipIf(!adminUrl)("MCP-Werkzeuge (Postgres)", () => {
       expect(await audit()).toEqual(["agent:bot|pr.merge|o/a #1"]);
     });
 
-    it("Major mit Stufe 2: abgelehnt mit Hinweis auf Stufe 3, ohne Plattform-Aufruf und ohne Audit", async () => {
+    it("Major mit Stufe 2: abgelehnt mit Hinweis auf Stufe 3, ohne Plattform-Aufruf, Auslassung im Audit", async () => {
       const id = await addPr("a", 1, { updateType: "major" });
       const out = await call(2, "merge_pull_request", args(1));
       expect(out.isError).toBe(true);
@@ -285,7 +285,7 @@ describe.skipIf(!adminUrl)("MCP-Werkzeuge (Postgres)", () => {
       expect(platformCalls).toBe(0);
       expect(merges).toEqual([]);
       expect(await prState(id)).toBe("open");
-      expect(await audit()).toEqual([]);
+      expect(await audit()).toEqual(["agent:bot|pr.merge.skipped|o/a #1 (tier)"]);
     });
 
     it("Sicherheits-PR mit Stufe 2 abgelehnt, mit Stufe 3 gemergt", async () => {
@@ -308,6 +308,8 @@ describe.skipIf(!adminUrl)("MCP-Werkzeuge (Postgres)", () => {
       const out = await call(2, "merge_pull_request", args(1, "c".repeat(40)));
       expect(out.isError).toBe(true);
       expect(out.text).toContain("geändert");
+      expect(out.text).toContain("list_pull_requests");
+      expect(out.text).not.toContain("Ansicht");
       expect(merges).toEqual([]);
       expect(await prState(id)).toBe("open");
       expect(await audit()).toEqual(["agent:bot|pr.merge.skipped|o/a #1 (changed)"]);

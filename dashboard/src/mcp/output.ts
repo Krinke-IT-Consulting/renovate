@@ -18,6 +18,10 @@ export function fromActionState(state: ActionState): ToolOutput {
 }
 
 /** Nicht gemergt (übersprungen oder fehlgeschlagen) ist für den Agenten ein Fehler: es ist nichts passiert. */
+/** Die Meldung der Oberfläche ("Ansicht neu laden") passt nicht für Agenten; sie nennt stattdessen den Weg über die Werkzeuge. */
+const CHANGED_FOR_AGENTS =
+  "Der PR hat sich geändert (neuer Head-Commit). Bitte den PR mit list_pull_requests erneut abfragen, prüfen und mit dem aktuellen head_sha erneut mergen.";
+
 export function fromMergeOutcome(o: MergeOutcome): ToolOutput {
   const label = o.repoFullName && o.prNumber !== null ? `${o.repoFullName} #${o.prNumber}` : "PR";
   switch (o.status) {
@@ -28,7 +32,7 @@ export function fromMergeOutcome(o: MergeOutcome): ToolOutput {
       };
     case "skipped":
       return {
-        text: `${label} wurde nicht gemergt: ${o.message}`,
+        text: `${label} wurde nicht gemergt: ${o.reason === "changed" ? CHANGED_FOR_AGENTS : o.message}`,
         isError: true,
         data: { status: "skipped", reason: o.reason, repo: o.repoFullName, number: o.prNumber },
       };
