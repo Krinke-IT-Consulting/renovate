@@ -71,10 +71,11 @@ absolut beim Überfahren, in der Zeitzone Europe/Berlin.
   vorher bleiben sichtbar
 
 ### Requirement: Sitzung beim Authentik-Outpost prüfen
-Das Dashboard MUST für jede Anfrage selbst beim Authentik-Outpost im internen Netz prüfen, ob die Sitzung gültig ist,
-und MUST den Nutzer ausschließlich aus dessen Antwort ableiten. Eingehende `X-authentik-*`- und `Remote-*`-Header
-MUST es ignorieren und entfernen. Ohne gültige Sitzung und bei jedem Fehler MUST es abweisen. Ausgenommen ist allein
-der Healthcheck. Die Prüfung MUST NOT von Traefik-Labels abhängen.
+Das Dashboard MUST für jede Anfrage außerhalb der Ausnahmen selbst beim Authentik-Outpost im internen Netz prüfen, ob
+die Sitzung gültig ist, und den Nutzer ausschließlich aus dessen Antwort ableiten. Eingehende `X-authentik-*`- und
+`Remote-*`-Header MUST es entfernen. Ohne gültige Sitzung und bei jedem Fehler MUST es abweisen. Die Prüfung MUST NOT
+von Traefik-Labels abhängen.
+
 
 #### Scenario: Direkter Aufruf im geteilten Netz
 - **WHEN** ein Container das Dashboard unter Umgehung von Traefik direkt aufruft und
@@ -101,3 +102,21 @@ der Healthcheck. Die Prüfung MUST NOT von Traefik-Labels abhängen.
 #### Scenario: Angemeldeter Aufruf
 - **WHEN** der angemeldete Betreiber `https://renovate.krinke-it.cloud/` aufruft
 - **THEN** zeigt das Dashboard die Übersicht und im Kopf seinen Benutzernamen
+
+#### Scenario: Ausnahmen von der Sitzungsprüfung
+- **WHEN** der Healthcheck, der Agenten-Endpunkt `/mcp` oder ein OAuth-Erkennungspfad unter `/.well-known/` aufgerufen
+  wird
+- **THEN** fragt das Dashboard nicht beim Outpost nach; für `/mcp` gilt die Token-Prüfung des Agentenzugangs, und
+  eingehende Identitäts-Header werden ebenso entfernt
+
+#### Scenario: Agenten-Endpunkt ohne Sitzung
+- **WHEN** ein Agent `/mcp` ohne Sitzung, aber mit gültigem Agenten-Token aufruft
+- **THEN** fragt das Dashboard nicht beim Outpost nach und bearbeitet die Anfrage
+
+#### Scenario: Agenten-Endpunkt mit gefälschtem Nutzer
+- **WHEN** eine Anfrage an `/mcp` mit gültigem Token zusätzlich `X-authentik-username: admin` mitschickt
+- **THEN** wird der Header entfernt, und als Auslöser gilt allein der Name des Tokens
+
+#### Scenario: Andere Pfade bleiben geschützt
+- **WHEN** jemand mit einem gültigen Agenten-Token, aber ohne Sitzung `/pull-requests` aufruft
+- **THEN** antwortet das Dashboard mit 403; das Token gilt nur für `/mcp`
