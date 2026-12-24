@@ -4,6 +4,7 @@ import { triggerAllRunsCore, triggerRepoRunCore } from "@/actions/core/jobs";
 import { closePullRequestCore, rebasePullRequestCore } from "@/actions/core/pull-requests";
 import { runRolloutCore } from "@/actions/core/rollout";
 import { setOwnCiCore } from "@/actions/core/repos";
+import { writeAudit } from "@/actions/audit";
 import { ActionError } from "@/actions/result";
 import { BULK_MERGE_TYPES, preferredMergeMethod } from "@/merge/types";
 import { listBulkMergeCandidates } from "@/queries/merge";
@@ -91,6 +92,12 @@ export const writeTools: ToolDefinition[] = [
     async run(ctx, args) {
       const pr = await requirePr(ctx, args.repo, args.number);
       if (ctx.principal.tier < 3 && !MERGE_TYPES.includes(pr.updateType)) {
+        // Wie die übrigen Auslassungen im AuditLog sichtbar; scheitert der Eintrag, bleibt die Ablehnung gültig.
+        await writeAudit(ctx.deps.db, {
+          actor: ctx.principal.actor,
+          action: "pr.merge.skipped",
+          target: `${pr.repoFullName} #${pr.number} (tier)`,
+        }).catch(() => console.error("Audit-Eintrag pr.merge.skipped konnte nicht geschrieben werden."));
         throw new ActionError(
           `${pr.repoFullName} #${pr.number} ist ein Update vom Typ ${pr.updateType}. Mit Stufe ${ctx.principal.tier} sind nur Patch und Minor erlaubt; für andere Typen braucht das Token Stufe 3. Es wurde nichts gemergt.`,
         );

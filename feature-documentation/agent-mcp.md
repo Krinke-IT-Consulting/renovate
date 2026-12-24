@@ -101,7 +101,7 @@ Lesende Werkzeuge ändern nichts und schreiben kein AuditLog.
   stehen nur Werkzeugname, Auslöser und Fehlername, keine Roh-Antworten und keine Token-Werte.
 - Protokoll: Jeder ausgeführte ändernde oder einschneidende Aufruf steht im AuditLog mit `agent:<Name>` und denselben
   Aktionsnamen wie in der Oberfläche (`job.trigger`, `pr.rebase`, `pr.close`, `pr.merge`, `pr.merge_bulk`,
-  `job.trigger_all`, `repo.own_ci`, Rollout-Einträge). Nicht ausgeführte Versuche stehen als `….skipped` bzw. `….failed`.
+  `job.trigger_all`, `repo.own_ci`, Rollout-Einträge). Nicht ausgeführte Versuche stehen als `….skipped` bzw. `….failed`; lehnt die Stufe einen Merge ab (etwa ein Major mit Stufe 2), steht `pr.merge.skipped` mit dem Grund `(tier)`.
   Eine Ablehnung wegen zu niedriger Stufe führt nichts aus und schreibt keinen Eintrag.
 - Das MCP-Protokoll selbst (falsche Methode, kaputtes JSON) beantwortet das SDK mit JSON-RPC-Fehlern; ohne `Accept`
   für `application/json` und `text/event-stream` antwortet es 406.
