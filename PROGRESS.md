@@ -1,6 +1,6 @@
 # Fortschritt
 
-Stand: 2026-12-24
+Stand: 2026-12-28
 
 ## Umgesetzt
 
@@ -14,7 +14,7 @@ Stand: 2026-12-24
 - Betriebs-Stack (Change `compose-stack`, archiviert; Specs `platform-deployment` und `access-protection`): Renovate CE, Postgres, Authelia (2FA) und Platzhalter laufen auf Coolify (`gentle-goose`), `renovate.krinke-it.cloud` hinter Login, Webhook unter `/webhook`; GitHub App „Krinke IT Renovate“ installiert für `Krinke-IT-Consulting/renovate` — Doku: `feature-documentation/betrieb-coolify.md`, `feature-documentation/secrets-register.md`
 
 - Build-Check (Change `build-check`, archiviert; Spec `build-check`): Reusable Workflow `.github/workflows/build-check.yml`, Aufruf-Vorlage `templates/build-check-caller.yml`, Selbsttest mit 11 Beispielen; Release `v1.1.0` (`v1` zeigt darauf) mit Erkennung des Docker-Build-Kontexts; Pilot `Hiwamashi/smoking-tracker` grün — Doku: `feature-documentation/build-check.md`
-- Build-Check `v1.2.0` (Change `build-check-fan-out-reduzieren`, PR #59, gemergt und `v1` verschoben am 2026-12-21): bei PRs nur berührte Teile (Eingabe `scope`, Rückfall auf alles), Docker-Kontext und Compose-Prüfung im Job `Erkennung`, Selbsttest der Auswahl; End-to-End-Test #60 prüfte bei einer Änderung an `dashboard/package.json` nur `node · dashboard` und `docker · dashboard`. Offen: um den 2026-12-28 abgerechnete Minuten je Repo mit Dezember vergleichen, danach Change archivieren — Doku: `feature-documentation/build-check.md`, Abschnitt 4.1
+- Build-Check `v1.2.0` (Change `build-check-fan-out-reduzieren`, PR #59, gemergt und `v1` verschoben am 2026-12-21): bei PRs nur berührte Teile (Eingabe `scope`, Rückfall auf alles), Docker-Kontext und Compose-Prüfung im Job `Erkennung`, Selbsttest der Auswahl; End-to-End-Test #60 prüfte bei einer Änderung an `dashboard/package.json` nur `node · dashboard` und `docker · dashboard`. Wirkung geprüft am 2026-12-28: Die Aufrufer pinnen per Digest, `v1.2.1` kam mit dem Renovate-Digest-PR am 2026-12-26 an; in `app-remarkable-vaultsync` sanken dieselben Renovate-Sicherheits-PRs von 11 bis 13 auf 5 abgerechnete Minuten (9 → 3 Jobs). PRs mit Dateien außerhalb aller Teile (etwa `PROGRESS.md`, `openspec/`) prüfen weiter alles. Archiviert am 2026-12-28 unter `openspec/changes/archive/2026-12-28-build-check-fan-out-reduzieren/`, Spec `build-check` übernommen — Doku: `feature-documentation/build-check.md`, Abschnitt 4.1
 - Build-Check `v1.2.1` (PR #62, gemergt und `v1` verschoben am 2026-12-22): Python-Version im Python-Job ohne `grep -q`-Pipe prüfen, behebt den actionlint-Befund SC2337 (unter `pipefail` konnte eine gültige Version still auf 3.12 zurückfallen)
 - Dashboard Phase 6 „Ansichten“ (Tasks 6.1 bis 6.7, PR #15, deployt am 2026-10-20 und vom Betreiber gesichtet): Seiten `/` (Lagebericht), `/repos`, `/repos/[owner]/[name]`, `/pull-requests`, `/jobs`, `/probleme`; Fixtures und Playwright-Smoke — Doku: `feature-documentation/dashboard/ansichten.md`, `lagebericht.md`, `bausteine.md`, `tests-und-fixtures.md`
 - Dashboard Phase 8 „Abschluss“, Task 8.1 (`/impeccable audit`): Audit 15/20, Befunde behoben, PR #21 gemergt — Doku: `feature-documentation/dashboard/bausteine.md` (Abschnitt „Audit-Korrekturen“)
