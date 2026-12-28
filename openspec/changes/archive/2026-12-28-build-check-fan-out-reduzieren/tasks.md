@@ -30,5 +30,5 @@
 
 ## Workflow follow-up
 
-- Eine Woche nach Rollout die abgerechneten Minuten je Repo mit den Dezember-Werten vergleichen (Befehl in design.md, Migration Plan).
-- Change nach Abschluss archivieren (`/opsx:archive`).
+- Erledigt am 2026-12-28: abgerechnete Minuten verglichen. Die Aufrufer pinnen den Build-Check per Digest; `v1.2.1` kam erst mit dem Renovate-Digest-PR am 2026-12-26 in den Repos an (`app-remarkable-vaultsync`, `app-obsidian-sync`, `aws-infrastructure` stehen jetzt alle auf `db88632`). In `app-remarkable-vaultsync` kosteten dieselben fünf Renovate-Sicherheits-PRs (pypdf, pillow, certifi, pyasn1, opentelemetry-api) vorher je 11 bis 13 abgerechnete Minuten bei 9 Jobs, mit der neuen Version je 5 Minuten bei 3 Jobs (`Erkennung`, `python · server`, `docker · server`). PRs, die Dateien außerhalb aller Teile ändern (etwa `PROGRESS.md` oder `openspec/`), prüfen weiter alles, wie in der Spec vorgesehen.
+- Archiviert am 2026-12-28 (`/opsx:archive`).

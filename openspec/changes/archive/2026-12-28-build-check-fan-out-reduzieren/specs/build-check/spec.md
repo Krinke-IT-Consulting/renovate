@@ -5,22 +5,8 @@
 ### Requirement: Aufruf als wiederverwendbarer Workflow
 Der Build-Check MUST als wiederverwendbarer GitHub-Actions-Workflow unter
 `Krinke-IT-Consulting/renovate/.github/workflows/build-check.yml` aufrufbar sein. Er MUST aus
-privaten Repos beider Owner nutzbar sein und ohne Pflicht-Eingaben funktionieren. Optionale
-Eingaben sind:
-
-| Eingabe | Zweck |
-|---|---|
-| `working-directory` | Wurzel der Suche |
-| `ecosystems` | Einschränkung auf bestimmte Ökosysteme |
-| `node-version` | Node-Version |
-| `exclude-paths` | auszuschließende Pfade |
-| `run-tests` | Tests an- oder abschalten |
-| `postgres` | Wegwerf-Postgres starten |
-| `postgres-version` | Version der Postgres |
-| `postgres-port` | Port der Postgres |
-| `pre-test-command` | Befehl vor den Tests |
-| `docker-context` | Build-Kontext der Dockerfiles: `auto`, `dockerfile` oder `repository` |
-| `scope` | Auswahl der geprüften Teile bei Pull Requests: `changed` (Vorgabe) oder `all` |
+privaten Repos beider Owner nutzbar sein und ohne Pflicht-Eingaben funktionieren. Seine optionalen
+Eingaben nennt das Szenario „Optionale Eingaben“.
 
 #### Scenario: Aufruf ohne Eingaben
 - **WHEN** ein Repo die Aufruf-Vorlage unverändert übernimmt
@@ -31,26 +17,32 @@ Eingaben sind:
 - **WHEN** ein privates Repo von `Hiwamashi` den Workflow aufruft
 - **THEN** startet der Lauf ohne Fehler wegen fehlenden Zugriffs
 
+#### Scenario: Optionale Eingaben
+- **WHEN** ein Repo den Workflow aufruft
+- **THEN** kann es optional diese Eingaben setzen:
+  - `working-directory`: Wurzel der Suche
+  - `ecosystems`: Einschränkung auf bestimmte Ökosysteme
+  - `node-version`: Node-Version
+  - `exclude-paths`: auszuschließende Pfade
+  - `run-tests`: Tests an- oder abschalten
+  - `postgres`: Wegwerf-Postgres starten
+  - `postgres-version`: Version der Postgres
+  - `postgres-port`: Port der Postgres
+  - `pre-test-command`: Befehl vor den Tests
+  - `docker-context`: Build-Kontext der Dockerfiles: `auto`, `dockerfile` oder `repository`
+  - `scope`: Auswahl der geprüften Teile bei Pull Requests: `changed` (Vorgabe) oder `all`
+
 #### Scenario: Ungültiger Wert für scope
 - **WHEN** der Aufruf `scope: some` setzt
 - **THEN** schlägt der Check in der Erkennung mit einer Meldung fehl, die die erlaubten Werte nennt
 
 ### Requirement: Erkennung je Verzeichnis
 Der Build-Check MUST die prüfbaren Projekte selbst erkennen, unterhalb von `working-directory` bis
-zur Tiefe drei. Er erkennt sie an diesen Dateien:
-
-| Ökosystem | Erkennungsmerkmal |
-|---|---|
-| Node | `package-lock.json`, `pnpm-lock.yaml`, `bun.lock`/`bun.lockb` oder `yarn.lock` |
-| Python | `uv.lock`, `pyproject.toml` oder `requirements*.txt` |
-| Go | `go.mod` |
-| Docker | `Dockerfile` |
-| Compose | `docker-compose*.y*ml` oder `compose*.y*ml` |
-
-Jedes geprüfte Node-, Python-, Go- und Docker-Projekt MUST als eigener, im Check benannter Teil
-geprüft werden. Compose-Dateien MUST im Job `Erkennung` geprüft und in dessen Zusammenfassung
-einzeln benannt werden. Verzeichnisse wie `node_modules`, `.venv`, `vendor`, `dist`, `build`
-und die Pfade aus `exclude-paths` MUST NOT durchsucht werden.
+zur Tiefe drei, anhand der Dateien aus dem Szenario „Erkennungsmerkmale“. Jedes geprüfte Node-,
+Python-, Go- und Docker-Projekt MUST als eigener, im Check benannter Teil geprüft werden.
+Compose-Dateien MUST im Job `Erkennung` geprüft und in dessen Zusammenfassung einzeln benannt
+werden. Verzeichnisse wie `node_modules`, `.venv`, `vendor`, `dist`, `build` und die Pfade aus
+`exclude-paths` MUST NOT durchsucht werden.
 
 #### Scenario: Monorepo mit drei Ökosystemen
 - **WHEN** ein Repo `web/package-lock.json`, `server/uv.lock` und `device/go.mod` enthält
@@ -60,26 +52,26 @@ und die Pfade aus `exclude-paths` MUST NOT durchsucht werden.
 - **WHEN** `exclude-paths` den Pfad `tests/fixtures` enthält
 - **THEN** wird darunter nichts geprüft
 
+#### Scenario: Erkennungsmerkmale
+- **WHEN** der Build-Check ein Verzeichnis untersucht
+- **THEN** erkennt er Projekte an diesen Dateien:
+  - Node: `package-lock.json`, `pnpm-lock.yaml`, `bun.lock`/`bun.lockb` oder `yarn.lock`
+  - Python: `uv.lock`, `pyproject.toml` oder `requirements*.txt`
+  - Go: `go.mod`
+  - Docker: `Dockerfile`
+  - Compose: `docker-compose*.y*ml` oder `compose*.y*ml`
+
 #### Scenario: Zwei Compose-Dateien in einem Verzeichnis
 - **WHEN** `deploy/` die Dateien `compose.yaml` und `compose.dev.yaml` enthält
 - **THEN** prüft der Job `Erkennung` beide, nennt beide in seiner Zusammenfassung, und es entsteht
   kein eigener Compose-Job
 
 ### Requirement: Docker- und Compose-Dateien
-Jedes geprüfte `Dockerfile` MUST gebaut werden, ohne das Image zu veröffentlichen. Den
-Build-Kontext bestimmt `docker-context`:
-
-| Wert | Kontext |
-|---|---|
-| `auto` (Vorgabe) | das erste Verzeichnis vom Dockerfile aufwärts bis zur Repo-Wurzel, in dem alle Quellen der `COPY`- und `ADD`-Anweisungen existieren; ohne solche Quellen oder ohne Treffer das eigene Verzeichnis |
-| `dockerfile` | das Verzeichnis des Dockerfiles |
-| `repository` | die Repo-Wurzel |
-
-Quellen aus anderen Build-Stufen (`--from`), mit Variablen, URLs und Wildcards zählen bei `auto`
-nicht. Der gewählte Kontext MUST in der Zusammenfassung des Laufs stehen. Jede Compose-Datei MUST
-bei jedem Lauf, unabhängig von `scope`, mit `docker compose config` geprüft werden, ohne
-Variablen aufzulösen, damit fehlende Secrets kein Fehler sind. Eine ungültige Compose-Datei MUST
-den Check fehlschlagen lassen und die Datei nennen.
+Jedes geprüfte `Dockerfile` MUST gebaut werden, ohne das Image zu veröffentlichen; den Build-Kontext
+bestimmt `docker-context`. Der gewählte Kontext MUST in der Zusammenfassung des Laufs stehen. Jede
+Compose-Datei MUST bei jedem Lauf, unabhängig von `scope`, mit `docker compose config` geprüft
+werden, ohne Variablen aufzulösen, damit fehlende Secrets kein Fehler sind. Eine ungültige
+Compose-Datei MUST den Check fehlschlagen lassen und die Datei nennen.
 
 #### Scenario: Basis-Image-Update bricht den Build
 - **WHEN** ein Renovate-PR das Basis-Image eines Dockerfiles auf eine Version hebt, mit der der
@@ -102,6 +94,22 @@ den Check fehlschlagen lassen und die Datei nennen.
 #### Scenario: Ungültige Compose-Datei bei einem PR ohne Compose-Änderung
 - **WHEN** ein PR nur `web/package.json` ändert und `deploy/compose.yaml` ungültig ist
 - **THEN** schlägt der Job `Erkennung` fehl und nennt `deploy/compose.yaml`
+
+#### Scenario: Kontext bei auto
+- **WHEN** `docker-context` den Wert `auto` (Vorgabe) hat
+- **THEN** ist der Kontext das erste Verzeichnis vom Dockerfile aufwärts bis zur Repo-Wurzel, in dem
+  alle Quellen der `COPY`- und `ADD`-Anweisungen existieren; ohne solche Quellen oder ohne Treffer ist
+  es das eigene Verzeichnis des Dockerfiles
+
+#### Scenario: Nicht berücksichtigte Quellen bei auto
+- **WHEN** eine `COPY`- oder `ADD`-Anweisung Quellen aus anderen Build-Stufen (`--from`), mit
+  Variablen, URLs oder Wildcards nennt
+- **THEN** zählen diese Quellen bei `auto` nicht
+
+#### Scenario: Feste Kontextwerte
+- **WHEN** `docker-context` den Wert `dockerfile` oder `repository` hat
+- **THEN** ist der Kontext bei `dockerfile` das Verzeichnis des Dockerfiles und bei `repository` die
+  Repo-Wurzel
 
 ### Requirement: Selbsttest
 Jede Änderung am Build-Check MUST in diesem Repo gegen Beispielprojekte aller unterstützten
